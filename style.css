@@ -1,4 +1,4 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.5.0
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.6.0
  * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染，彻底避免透明、偏移与酒馆美化冲突
  */
 
@@ -160,6 +160,7 @@ dialog#sttm-dialog::backdrop {
     flex-shrink: 0 !important;
     box-shadow: none !important;
     opacity: 1 !important;
+    touch-action: manipulation !important;
 }
 
 #sttm-dialog .sttm-btn-primary {
@@ -267,6 +268,7 @@ dialog#sttm-dialog::backdrop {
     white-space: nowrap !important;
     flex-shrink: 0 !important;
     box-shadow: none !important;
+    touch-action: manipulation !important;
 }
 
 #sttm-dialog .sttm-chip.active {
@@ -459,6 +461,7 @@ dialog#sttm-dialog::backdrop {
     justify-content: center !important;
     padding: 0 !important;
     margin: 0 !important;
+    touch-action: manipulation !important;
 }
 
 #sttm-dialog .sttm-fav-btn.is-fav {
@@ -668,16 +671,6 @@ dialog#sttm-dialog::backdrop {
     line-height: 1.45 !important;
 }
 
-#sttm-dialog .sttm-sync-status {
-    font-size: 12px !important;
-    padding: 9px 12px !important;
-    border-radius: 12px !important;
-    background: var(--sttm-surface-2) !important;
-    color: var(--sttm-text) !important;
-    min-height: 18px !important;
-    word-break: break-word !important;
-}
-
 #sttm-dialog .sttm-palette-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -698,6 +691,7 @@ dialog#sttm-dialog::backdrop {
     font-size: 12.5px !important;
     font-weight: 500 !important;
     cursor: pointer !important;
+    touch-action: manipulation !important;
 }
 
 #sttm-dialog .sttm-palette-item.active {

@@ -1,10 +1,9 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.5.0
- * 改用原生 HTML5 <dialog>.showModal() 顶层全屏渲染 + 强作用域 CSS，彻底解决透明/偏移/显示不出来的问题
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.6.0
+ * 原生 HTML5 <dialog>.showModal() 顶层全屏渲染
  */
 
 const MODULE_NAME = 'st_theme_manager';
-const TOKEN_STORAGE_KEY = 'st_theme_manager_gh_token';
-const VERSION_LABEL = 'v1.5';
+const VERSION_LABEL = 'v1.6';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
@@ -109,11 +108,6 @@ const DEFAULT_SETTINGS = Object.freeze({
         extraTopPx: 0,
         viewMode: 'grid',
     },
-    github: {
-        repo: '',
-        branch: 'main',
-        filePath: 'st-theme-backup.json',
-    },
 });
 
 let dialogEl = null;
@@ -150,9 +144,6 @@ function getSettings() {
     } else {
         s.ui = { ...DEFAULT_SETTINGS.ui, ...s.ui };
         if (!THEME_PRESETS[s.ui.themeKey]) s.ui.themeKey = 'mono_light';
-    }
-    if (!s.github || typeof s.github !== 'object') {
-        s.github = structuredClone(DEFAULT_SETTINGS.github);
     }
     return s;
 }
@@ -203,26 +194,6 @@ function getContrastText(hex) {
     const b = parseInt(clean.slice(4, 6), 16);
     const yiq = (r * 299 + g * 587 + b * 114) / 1000;
     return yiq >= 165 ? '#18181b' : '#ffffff';
-}
-
-function utf8ToBase64(str) {
-    const bytes = new TextEncoder().encode(str);
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    }
-    return btoa(binary);
-}
-
-function base64ToUtf8(b64) {
-    const clean = b64.replace(/\s/g, '');
-    const binary = atob(clean);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder().decode(bytes);
 }
 
 /* ---------- 极简主题色应用 ---------- */
@@ -797,7 +768,7 @@ function closeAppearanceSubmodal() {
     $('sttm-appear-backdrop')?.classList.add('sttm-hidden');
 }
 
-/* ---------- 批量导入 & GitHub 备份恢复 ---------- */
+/* ---------- 批量导入 ---------- */
 
 async function handleBatchImportFiles(fileList) {
     const files = Array.from(fileList || []);
@@ -821,170 +792,6 @@ async function handleBatchImportFiles(fileList) {
     await refreshAll();
     if (successCount > 0) notify(`成功导入 ${successCount} 个美化主题`, 'success');
     if (errors.length > 0) notify(`部分导入失败：${errors.join('；')}`, 'warning');
-}
-
-function openSyncSubmodal() {
-    const settings = getSettings();
-    $('sttm-gh-repo').value = settings.github.repo || '';
-    $('sttm-gh-branch').value = settings.github.branch || 'main';
-    $('sttm-gh-path').value = settings.github.filePath || 'st-theme-backup.json';
-    $('sttm-gh-token').value = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
-    setSyncStatus('配置好 GitHub 私有仓库与 Token 后，即可一键备份全部美化、分类、标签与外观配置。');
-    $('sttm-sync-backdrop').classList.remove('sttm-hidden');
-}
-
-function closeSyncSubmodal() {
-    $('sttm-sync-backdrop')?.classList.add('sttm-hidden');
-}
-
-function setSyncStatus(msg) {
-    const el = $('sttm-sync-status');
-    if (el) el.textContent = msg;
-}
-
-function readAndSaveGitHubConfig() {
-    const repo = $('sttm-gh-repo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '');
-    const branch = $('sttm-gh-branch').value.trim() || 'main';
-    const filePath = $('sttm-gh-path').value.trim().replace(/^\/+/, '') || 'st-theme-backup.json';
-    const token = $('sttm-gh-token').value.trim();
-
-    const settings = getSettings();
-    settings.github = { repo, branch, filePath };
-    saveSettings();
-
-    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    else localStorage.removeItem(TOKEN_STORAGE_KEY);
-    return { repo, branch, filePath, token };
-}
-
-function buildBackupPayload() {
-    const settings = getSettings();
-    const validThemes = cachedThemes.filter(t => t && t.name && Object.keys(t).length > 1);
-    return {
-        version: 2,
-        exportedAt: new Date().toISOString(),
-        themeCount: validThemes.length,
-        categories: settings.categories,
-        ui: settings.ui,
-        meta: settings.meta,
-        themes: validThemes,
-    };
-}
-
-async function applyBackupPayload(payload, overwriteExisting = false) {
-    if (!payload || typeof payload !== 'object') throw new Error('备份文件格式无效');
-    const settings = getSettings();
-
-    if (Array.isArray(payload.categories)) {
-        settings.categories = Array.from(new Set([...settings.categories, ...payload.categories]));
-    }
-    if (payload.ui && typeof payload.ui === 'object') {
-        settings.ui = { ...settings.ui, ...payload.ui };
-        if (!THEME_PRESETS[settings.ui.themeKey]) settings.ui.themeKey = 'mono_light';
-    }
-    if (payload.meta && typeof payload.meta === 'object') {
-        settings.meta = { ...settings.meta, ...payload.meta };
-    }
-    saveSettings();
-    applyUiAppearance();
-
-    const existingNames = new Set(cachedThemes.map(t => t.name));
-    let imported = 0;
-    let skipped = 0;
-
-    if (Array.isArray(payload.themes)) {
-        for (const t of payload.themes) {
-            if (!t || !t.name) continue;
-            if (!overwriteExisting && existingNames.has(t.name)) {
-                skipped++;
-                continue;
-            }
-            await saveThemeToServer(t);
-            imported++;
-        }
-    }
-
-    await refreshAll();
-    return { imported, skipped };
-}
-
-async function backupToGitHub() {
-    const { repo, branch, filePath, token } = readAndSaveGitHubConfig();
-    if (!repo || !repo.includes('/')) return setSyncStatus('请填写正确的仓库名，格式为：用户名/仓库名');
-    if (!token) return setSyncStatus('请先填写 GitHub Personal Access Token（需 Contents 读写权限）。');
-
-    setSyncStatus('正在打包主题并连接 GitHub...');
-    try {
-        await fetchInstalledThemes();
-        const payload = buildBackupPayload();
-        const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}`;
-        const commonHeaders = {
-            Accept: 'application/vnd.github+json',
-            Authorization: `Bearer ${token}`,
-            'X-GitHub-Api-Version': '2022-11-28',
-        };
-
-        let sha;
-        const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers: commonHeaders });
-        if (getRes.ok) sha = (await getRes.json()).sha;
-        else if (getRes.status !== 404) throw new Error(`检查远端文件失败 (${getRes.status})`);
-
-        const nowLabel = new Date().toLocaleString('zh-CN', { hour12: false });
-        const putRes = await fetch(apiUrl, {
-            method: 'PUT',
-            headers: { ...commonHeaders, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                message: `Backup SillyTavern themes (${nowLabel})`,
-                content: utf8ToBase64(JSON.stringify(payload, null, 2)),
-                branch,
-                ...(sha ? { sha } : {}),
-            }),
-        });
-        if (!putRes.ok) throw new Error(`上传失败 (${putRes.status}): ${await putRes.text()}`);
-
-        setSyncStatus(`备份成功：已上传 ${payload.themeCount} 个美化主题及分类/备注到 ${repo}/${filePath}`);
-        notify('已成功备份到 GitHub', 'success');
-    } catch (err) {
-        setSyncStatus(`失败：${err.message}`);
-        notify('GitHub 备份失败', 'error');
-    }
-}
-
-async function restoreFromGitHub() {
-    const { repo, branch, filePath, token } = readAndSaveGitHubConfig();
-    if (!repo || !repo.includes('/')) return setSyncStatus('请填写正确的仓库名，格式为：用户名/仓库名');
-
-    const overwrite = $('sttm-gh-overwrite')?.checked || false;
-    setSyncStatus('正在从 GitHub 拉取备份文件...');
-    try {
-        const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`;
-        const headers = {
-            Accept: 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2022-11-28',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        };
-        const res = await fetch(apiUrl, { headers });
-        if (!res.ok) throw new Error(`拉取失败 (${res.status}): ${await res.text()}`);
-
-        const data = await res.json();
-        let rawText = '';
-        if (data.content) {
-            rawText = base64ToUtf8(data.content);
-        } else if (data.sha) {
-            const blobRes = await fetch(`https://api.github.com/repos/${repo}/git/blobs/${data.sha}`, { headers });
-            if (!blobRes.ok) throw new Error(`读取大文件失败 (${blobRes.status})`);
-            rawText = base64ToUtf8((await blobRes.json()).content || '');
-        } else {
-            throw new Error('远端文件内容为空');
-        }
-
-        const { imported, skipped } = await applyBackupPayload(JSON.parse(rawText), overwrite);
-        setSyncStatus(`恢复完成：导入 ${imported} 个主题，跳过已存在 ${skipped} 个。`);
-        notify(`已从 GitHub 恢复 ${imported} 个主题`, 'success');
-    } catch (err) {
-        setSyncStatus(`失败：${err.message}`);
-        notify('GitHub 恢复失败', 'error');
-    }
 }
 
 /* ---------- 构建原生全屏 <dialog> ---------- */
@@ -1015,7 +822,6 @@ function buildModalDom() {
             <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色主题</button>
             <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
             <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表视图</button>
-            <button type="button" id="sttm-btn-sync" class="sttm-btn sttm-btn-sm">GitHub 备份</button>
             <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新</button>
         </div>
 
@@ -1128,51 +934,6 @@ function buildModalDom() {
                 </div>
             </div>
         </div>
-
-        <!-- GitHub 备份同步 -->
-        <div id="sttm-sync-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-            <div class="sttm-submodal">
-                <h3>GitHub 备份与同步</h3>
-                <div class="sttm-help">
-                    将美化 JSON、分类、标签、收藏、备注与配色备份到你的 GitHub 私有仓库；Token 仅存本地浏览器。
-                </div>
-                <div class="sttm-field">
-                    <label>备份仓库（用户名/仓库名）</label>
-                    <input type="text" id="sttm-gh-repo" class="sttm-input" placeholder="例如：yourname/my-st-themes-backup" />
-                </div>
-                <div class="sttm-row">
-                    <div class="sttm-field" style="flex:1;">
-                        <label>分支名</label>
-                        <input type="text" id="sttm-gh-branch" class="sttm-input" placeholder="main" />
-                    </div>
-                    <div class="sttm-field" style="flex:1;">
-                        <label>备份文件名</label>
-                        <input type="text" id="sttm-gh-path" class="sttm-input" placeholder="st-theme-backup.json" />
-                    </div>
-                </div>
-                <div class="sttm-field">
-                    <label>GitHub Token（Contents 读写权限）</label>
-                    <input type="password" id="sttm-gh-token" class="sttm-input" placeholder="github_pat_..." />
-                </div>
-                <label class="sttm-row" style="font-size:12px; cursor:pointer;">
-                    <input type="checkbox" id="sttm-gh-overwrite" />
-                    <span>恢复时覆盖本地同名主题</span>
-                </label>
-                <div class="sttm-row">
-                    <button type="button" id="sttm-btn-gh-backup" class="sttm-btn sttm-btn-primary" style="flex:1;">备份到 GitHub</button>
-                    <button type="button" id="sttm-btn-gh-restore" class="sttm-btn" style="flex:1;">从 GitHub 恢复</button>
-                </div>
-                <div class="sttm-row">
-                    <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">本地导出备份</button>
-                    <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">本地恢复备份</button>
-                    <input type="file" id="sttm-file-local-restore" accept=".json,application/json" style="display:none;" />
-                </div>
-                <div id="sttm-sync-status" class="sttm-sync-status"></div>
-                <div class="sttm-row" style="justify-content:flex-end;">
-                    <button type="button" id="sttm-sync-close" class="sttm-btn">关闭</button>
-                </div>
-            </div>
-        </div>
     `;
 
     document.body.appendChild(dialogEl);
@@ -1220,7 +981,6 @@ function buildModalDom() {
         applyUiAppearance();
     });
     $('sttm-btn-appear').addEventListener('click', openAppearanceSubmodal);
-    $('sttm-btn-sync').addEventListener('click', openSyncSubmodal);
     $('sttm-btn-refresh').addEventListener('click', async () => {
         await refreshAll();
         notify('主题列表已刷新', 'info');
@@ -1294,6 +1054,9 @@ function buildModalDom() {
         notify(`已批量删除 ${ok} 个主题`, 'success');
     });
 
+    $('sttm-cat-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-cat-backdrop') closeCategorySubmodal();
+    });
     $('sttm-cat-close').addEventListener('click', closeCategorySubmodal);
     $('sttm-btn-add-cat').addEventListener('click', () => {
         const input = $('sttm-new-cat-input');
@@ -1308,6 +1071,9 @@ function buildModalDom() {
         renderFilterBars();
     });
 
+    $('sttm-edit-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-edit-backdrop') closeEditSubmodal();
+    });
     $('sttm-edit-cancel').addEventListener('click', closeEditSubmodal);
     $('sttm-edit-save').addEventListener('click', () => {
         if (!editingThemeName) return;
@@ -1364,6 +1130,9 @@ function buildModalDom() {
         }
     });
 
+    $('sttm-appear-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-appear-backdrop') closeAppearanceSubmodal();
+    });
     $('sttm-appear-close').addEventListener('click', closeAppearanceSubmodal);
     $('sttm-custom-color').addEventListener('input', (e) => {
         const s = getSettings();
@@ -1378,30 +1147,6 @@ function buildModalDom() {
         s.ui.extraTopPx = val;
         saveSettings();
         applyUiAppearance();
-    });
-
-    $('sttm-sync-close').addEventListener('click', closeSyncSubmodal);
-    $('sttm-btn-gh-backup').addEventListener('click', backupToGitHub);
-    $('sttm-btn-gh-restore').addEventListener('click', restoreFromGitHub);
-    $('sttm-btn-local-backup').addEventListener('click', async () => {
-        await fetchInstalledThemes();
-        const payload = buildBackupPayload();
-        downloadJson(`st-theme-backup-${new Date().toISOString().slice(0, 10)}.json`, payload);
-        setSyncStatus(`已导出本地备份包（含 ${payload.themeCount} 个主题）。`);
-    });
-    $('sttm-btn-local-restore').addEventListener('click', () => $('sttm-file-local-restore').click());
-    $('sttm-file-local-restore').addEventListener('change', async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-            const overwrite = $('sttm-gh-overwrite')?.checked || false;
-            const { imported, skipped } = await applyBackupPayload(JSON.parse(await file.text()), overwrite);
-            setSyncStatus(`本地恢复完成：导入 ${imported} 个，跳过 ${skipped} 个。`);
-            notify(`已恢复 ${imported} 个主题`, 'success');
-        } catch (err) {
-            setSyncStatus(`本地恢复失败：${err.message}`);
-        }
-        e.target.value = '';
     });
 }
 
@@ -1430,7 +1175,6 @@ function closeManager() {
         else dialogEl.removeAttribute('open');
     }
     closeEditSubmodal();
-    closeSyncSubmodal();
     closeCategorySubmodal();
     closeAppearanceSubmodal();
 }
@@ -1448,7 +1192,7 @@ function mountEntryPoints() {
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 10px;">
-                    原生顶层全屏管理本地美化 JSON，支持分类、标签、配色预览、白黑/粉白等极简配色与 GitHub 备份。
+                    原生顶层全屏管理本地美化 JSON，支持分类、标签、配色预览与白黑/粉白等极简配色。
                 </p>
                 <div style="display:flex; gap:8px;">
                     <button type="button" id="sttm-open-from-settings" class="menu_button">打开美化管理器</button>
