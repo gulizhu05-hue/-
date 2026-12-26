@@ -1,5 +1,6 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.6.0
- * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染，彻底避免透明、偏移与酒馆美化冲突
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.7.0
+ * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染
+ * 注意：.sttm-hidden / [hidden] 规则必须置于文件最末尾且具备最高优先级，避免被 .sttm-submodal-backdrop / .sttm-btn 等覆盖
  */
 
 .sttm-inline-trigger {
@@ -69,10 +70,6 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog *::after {
     box-sizing: border-box !important;
     text-shadow: none !important;
-}
-
-#sttm-dialog .sttm-hidden {
-    display: none !important;
 }
 
 /* 顶部标题栏 */
@@ -326,7 +323,7 @@ dialog#sttm-dialog::backdrop {
     font-size: 13.5px !important;
 }
 
-/* 卡片 */
+/* 卡片（content-visibility 优化 700+ 主题滚动流畅度） */
 #sttm-dialog .sttm-card {
     display: flex !important;
     flex-direction: column !important;
@@ -337,6 +334,8 @@ dialog#sttm-dialog::backdrop {
     position: relative !important;
     margin: 0 !important;
     padding: 0 !important;
+    content-visibility: auto;
+    contain-intrinsic-size: 220px;
 }
 
 #sttm-dialog .sttm-card.sttm-active {
@@ -565,6 +564,7 @@ dialog#sttm-dialog::backdrop {
     padding: 9px 11px !important;
     gap: 10px !important;
     border-radius: 16px !important;
+    contain-intrinsic-size: 68px;
 }
 
 #sttm-dialog .sttm-list-view .sttm-preview {
@@ -746,4 +746,16 @@ dialog#sttm-dialog::backdrop {
     #sttm-dialog .sttm-preview {
         height: 88px !important;
     }
+}
+
+/* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
+dialog#sttm-dialog .sttm-hidden,
+dialog#sttm-dialog [hidden],
+dialog#sttm-dialog .sttm-submodal-backdrop.sttm-hidden,
+dialog#sttm-dialog .sttm-batch-bar.sttm-hidden,
+dialog#sttm-dialog .sttm-filter-row.sttm-hidden,
+dialog#sttm-dialog .sttm-btn.sttm-hidden {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
