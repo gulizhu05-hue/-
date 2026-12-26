@@ -288,6 +288,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     recentThemes: [],
     ui: {
         themeKey: 'mono_light',
+        baseBgMode: 'eyecare', // 'eyecare' | 'white'
         customAccent: '',
         extraTopPx: 0,
         viewMode: 'grid',
@@ -386,6 +387,7 @@ function getSettings() {
         if (typeof s.ui.closeAfterApply !== 'boolean') s.ui.closeAfterApply = true;
         if (typeof s.ui.showCustomCovers !== 'boolean') s.ui.showCustomCovers = true;
         if (typeof s.ui.showFloatingPill !== 'boolean') s.ui.showFloatingPill = true;
+        if (s.ui.baseBgMode !== 'white' && s.ui.baseBgMode !== 'eyecare') s.ui.baseBgMode = 'eyecare';
     }
     return s;
 }
@@ -512,11 +514,22 @@ async function checkSelfExtensionUpdate() {
     if (data.isUpToDate === false) {
         if (statusEl) statusEl.textContent = `检测到新版本可用！（当前 ${VERSION_LABEL}${hashLabel}）点击下方按钮即可更新并自动刷新。`;
         setHidden(applyBtn, false);
-        notify('检测到抹茶美化管理有新版本！', 'info');
+        const ok = await sttmConfirm({
+            title: '发现新版本',
+            message: `抹茶美化管理有可用更新（当前 ${VERSION_LABEL}${hashLabel}）。\n是否立即更新并自动刷新酒馆页面？`,
+            confirmText: '立即更新',
+            cancelText: '稍后再说',
+        });
+        if (ok) await applySelfExtensionUpdate();
     } else {
         if (statusEl) statusEl.textContent = `当前已是最新版本（${VERSION_LABEL}${hashLabel}）`;
         setHidden(applyBtn, true);
-        notify('当前已是最新版本', 'success');
+        await sttmConfirm({
+            title: '检查更新',
+            message: `当前已是最新版本（${VERSION_LABEL}${hashLabel}），无需更新。`,
+            confirmText: '知道了',
+            cancelText: '',
+        });
     }
 }
 
@@ -1131,6 +1144,11 @@ function syncSettingsControls() {
     const listBtn = $('sttm-view-list-btn');
     if (gridBtn) gridBtn.classList.toggle('sttm-btn-active', ui.viewMode !== 'list');
     if (listBtn) listBtn.classList.toggle('sttm-btn-active', ui.viewMode === 'list');
+
+    const bgEyeBtn = $('sttm-bg-eyecare-btn');
+    const bgWhiteBtn = $('sttm-bg-white-btn');
+    if (bgEyeBtn) bgEyeBtn.classList.toggle('sttm-btn-active', ui.baseBgMode !== 'white');
+    if (bgWhiteBtn) bgWhiteBtn.classList.toggle('sttm-btn-active', ui.baseBgMode === 'white');
 }
 
 /* ---------- 淡色主题应用 ---------- */
@@ -1144,15 +1162,23 @@ function applyUiAppearance() {
     const accentText = ui.customAccent ? getContrastText(ui.customAccent) : p.accentText;
     const soft = ui.customAccent ? hexToRgba(ui.customAccent, 0.14) : p.soft;
 
+    const isDark = ui.themeKey === 'mono_dark';
+    const isPureWhite = !isDark && ui.baseBgMode === 'white';
+    const resolvedSurface = isDark ? p.surface : (isPureWhite ? '#ffffff' : '#f6f5f0');
+    const resolvedSurface2 = isDark ? p.surface2 : (isPureWhite ? '#f5f5f7' : '#eeece5');
+    const resolvedInputBg = isDark ? p.inputBg : (isPureWhite ? '#eff0f2' : '#e8e5dd');
+    const resolvedModalBg = isDark ? '#1e1e23' : '#ffffff';
+
     if (dialogEl) {
         dialogEl.style.setProperty('--sttm-accent', accent);
         dialogEl.style.setProperty('--sttm-accent-hover', hover);
         dialogEl.style.setProperty('--sttm-accent-text', accentText);
         dialogEl.style.setProperty('--sttm-accent-soft', soft);
-        dialogEl.style.setProperty('--sttm-surface', p.surface);
-        dialogEl.style.setProperty('--sttm-surface-2', p.surface2);
-        dialogEl.style.setProperty('--sttm-control-bg', ui.themeKey === 'mono_dark' ? '#2c2c33' : '#ffffff');
-        dialogEl.style.setProperty('--sttm-input-bg', p.inputBg);
+        dialogEl.style.setProperty('--sttm-surface', resolvedSurface);
+        dialogEl.style.setProperty('--sttm-surface-2', resolvedSurface2);
+        dialogEl.style.setProperty('--sttm-control-bg', isDark ? '#2c2c33' : '#ffffff');
+        dialogEl.style.setProperty('--sttm-modal-bg', resolvedModalBg);
+        dialogEl.style.setProperty('--sttm-input-bg', resolvedInputBg);
         dialogEl.style.setProperty('--sttm-text', p.text);
         dialogEl.style.setProperty('--sttm-text-muted', p.muted);
         dialogEl.style.setProperty('--sttm-border', p.border);
@@ -1162,7 +1188,7 @@ function applyUiAppearance() {
 
     if (floatingPillEl) {
         floatingPillEl.style.setProperty('--sttm-accent', accent);
-        floatingPillEl.style.setProperty('--sttm-surface', p.surface);
+        floatingPillEl.style.setProperty('--sttm-surface', resolvedSurface);
         floatingPillEl.style.setProperty('--sttm-text', p.text);
         floatingPillEl.style.setProperty('--sttm-border', p.border);
     }
@@ -1763,7 +1789,7 @@ async function handleGridClick(e) {
     }
 
     if (action === 'delete') {
-        if (!confirm(`确定要从酒馆中永久删除主题「${themeName}」吗？`)) return;
+        if (!await sttmConfirm({ title: '删除美化', message: `确定要从酒馆中永久删除主题「${themeName}」吗？`, confirmText: '确认删除', danger: true })) return;
         try {
             await deleteThemeOnServer(themeName);
             const settings = getSettings();
@@ -1794,6 +1820,56 @@ function closeCoverLightbox() {
     if (img) img.removeAttribute('src');
 }
 
+let activeModalResolver = null;
+
+function resolveCustomModal(value) {
+    setHidden($('sttm-dialog-backdrop'), true);
+    const fn = activeModalResolver;
+    activeModalResolver = null;
+    if (fn) fn(value);
+}
+
+function sttmConfirm({ title = '确认操作', message = '', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
+    return new Promise((resolve) => {
+        if (activeModalResolver) resolveCustomModal(false);
+        activeModalResolver = resolve;
+        $('sttm-dialog-title').textContent = title;
+        $('sttm-dialog-msg').textContent = message;
+        setHidden($('sttm-dialog-input-wrap'), true);
+        const okBtn = $('sttm-dialog-ok');
+        const cancelBtn = $('sttm-dialog-cancel');
+        okBtn.textContent = confirmText;
+        okBtn.classList.toggle('sttm-btn-danger', Boolean(danger));
+        okBtn.classList.toggle('sttm-btn-primary', !danger);
+        cancelBtn.textContent = cancelText;
+        setHidden(cancelBtn, !cancelText);
+        setHidden($('sttm-dialog-backdrop'), false);
+    });
+}
+
+function sttmPrompt({ title = '请输入', message = '', defaultValue = '', placeholder = '', confirmText = '确定', cancelText = '取消' } = {}) {
+    return new Promise((resolve) => {
+        if (activeModalResolver) resolveCustomModal(null);
+        activeModalResolver = resolve;
+        $('sttm-dialog-title').textContent = title;
+        $('sttm-dialog-msg').textContent = message;
+        const inputWrap = $('sttm-dialog-input-wrap');
+        const inputEl = $('sttm-dialog-input');
+        inputEl.value = defaultValue;
+        inputEl.placeholder = placeholder;
+        setHidden(inputWrap, false);
+        const okBtn = $('sttm-dialog-ok');
+        const cancelBtn = $('sttm-dialog-cancel');
+        okBtn.textContent = confirmText;
+        okBtn.classList.remove('sttm-btn-danger');
+        okBtn.classList.add('sttm-btn-primary');
+        cancelBtn.textContent = cancelText;
+        setHidden(cancelBtn, false);
+        setHidden($('sttm-dialog-backdrop'), false);
+        setTimeout(() => { inputEl.focus(); inputEl.select(); }, 30);
+    });
+}
+
 function closeAllSubmodals() {
     editingThemeName = null;
     editingPendingCoverDataUrl = null;
@@ -1801,6 +1877,8 @@ function closeAllSubmodals() {
     setHidden($('sttm-cat-backdrop'), true);
     setHidden($('sttm-edit-backdrop'), true);
     closeCoverLightbox();
+    if (activeModalResolver) resolveCustomModal(null);
+    else setHidden($('sttm-dialog-backdrop'), true);
 }
 
 /* ---------- 导入选择弹窗 ---------- */
@@ -1847,7 +1925,7 @@ function renderCategoryManageList() {
     `).join('');
 }
 
-function handleCategoryListClick(e) {
+async function handleCategoryListClick(e) {
     const btn = e.target.closest('[data-cat-act]');
     if (!btn) return;
     const item = btn.closest('.sttm-cat-item');
@@ -1856,7 +1934,8 @@ function handleCategoryListClick(e) {
 
     const settings = getSettings();
     if (btn.dataset.catAct === 'rename') {
-        const next = prompt(`重命名分类「${catName}」：`, catName)?.trim();
+        const rawNext = await sttmPrompt({ title: '重命名分类', message: `为分类「${catName}」输入新名称：`, defaultValue: catName, placeholder: '输入新分类名' });
+        const next = rawNext?.trim();
         if (!next || next === catName) return;
         if (settings.categories.includes(next)) return notify('该分类名已存在', 'warning');
         settings.categories = settings.categories.map(c => (c === catName ? next : c));
@@ -1869,7 +1948,7 @@ function handleCategoryListClick(e) {
         renderFilterBars();
         renderGrid(false);
     } else if (btn.dataset.catAct === 'del') {
-        if (!confirm(`删除分类「${catName}」？（主题不会被删除，只会变为未分类）`)) return;
+        if (!await sttmConfirm({ title: '删除分类', message: `确定删除分类「${catName}」吗？\n主题不会被删除，只会变为未分类。`, confirmText: '删除分类', danger: true })) return;
         settings.categories = settings.categories.filter(c => c !== catName);
         for (const key of Object.keys(settings.meta)) {
             if (settings.meta[key]?.category === catName) settings.meta[key].category = '';
@@ -2145,8 +2224,15 @@ function buildModalDom() {
                 </div>
 
                 <div class="sttm-setting-card">
-                    <div class="sttm-setting-card-title">界面配色</div>
-                    <div class="sttm-help">全系列采用护眼白底色搭配低饱和淡色强调色，柔和舒适不刺眼。</div>
+                    <div class="sttm-setting-card-title">界面配色与底色</div>
+                    <div class="sttm-field">
+                        <label>浅色底色风格</label>
+                        <div class="sttm-row">
+                            <button type="button" id="sttm-bg-eyecare-btn" class="sttm-btn sttm-btn-sm">护眼白</button>
+                            <button type="button" id="sttm-bg-white-btn" class="sttm-btn sttm-btn-sm">纯白色</button>
+                        </div>
+                    </div>
+                    <div class="sttm-help">支持护眼白与纯白底色自由切换，搭配低饱和淡色强调色，柔和舒适。</div>
                     <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
                     <div class="sttm-row" style="margin-top:4px;">
                         <input type="color" id="sttm-custom-color" style="width:34px; height:34px; border:none; border-radius:50%; background:none; cursor:pointer;" />
@@ -2302,6 +2388,21 @@ function buildModalDom() {
         <div id="sttm-lightbox-backdrop" class="sttm-lightbox-backdrop sttm-hidden" hidden>
             <img id="sttm-lightbox-img" class="sttm-lightbox-img" alt="封面大图预览" />
             <div id="sttm-lightbox-caption" class="sttm-lightbox-caption"></div>
+        </div>
+
+        <!-- 圆润纯白通用确认/输入弹窗（用于删除、更新与批量输入） -->
+        <div id="sttm-dialog-backdrop" class="sttm-submodal-backdrop sttm-dialog-top sttm-hidden" hidden>
+            <div class="sttm-submodal sttm-submodal-compact">
+                <h3 id="sttm-dialog-title">提示</h3>
+                <div id="sttm-dialog-msg" class="sttm-modal-msg"></div>
+                <div id="sttm-dialog-input-wrap" class="sttm-field sttm-hidden" hidden>
+                    <input type="text" id="sttm-dialog-input" class="sttm-input" />
+                </div>
+                <div class="sttm-row" style="justify-content:flex-end; margin-top:2px;">
+                    <button type="button" id="sttm-dialog-cancel" class="sttm-btn">取消</button>
+                    <button type="button" id="sttm-dialog-ok" class="sttm-btn sttm-btn-primary">确定</button>
+                </div>
+            </div>
         </div>
     `;
 
@@ -2478,6 +2579,38 @@ function buildModalDom() {
         updateFloatingPill();
         notify('已重置悬浮窗位置', 'info');
     });
+    $('sttm-bg-eyecare-btn').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.baseBgMode = 'eyecare';
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-bg-white-btn').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.baseBgMode = 'white';
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-dialog-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-dialog-backdrop') {
+            const isPrompt = !$('sttm-dialog-input-wrap').hidden;
+            resolveCustomModal(isPrompt ? null : false);
+        }
+    });
+    $('sttm-dialog-cancel').addEventListener('click', () => {
+        const isPrompt = !$('sttm-dialog-input-wrap').hidden;
+        resolveCustomModal(isPrompt ? null : false);
+    });
+    $('sttm-dialog-ok').addEventListener('click', () => {
+        const isPrompt = !$('sttm-dialog-input-wrap').hidden;
+        resolveCustomModal(isPrompt ? $('sttm-dialog-input').value : true);
+    });
+    $('sttm-dialog-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            resolveCustomModal($('sttm-dialog-input').value);
+        }
+    });
     $('sttm-view-grid-btn').addEventListener('click', () => {
         const s = getSettings();
         s.ui.viewMode = 'grid';
@@ -2499,7 +2632,7 @@ function buildModalDom() {
     });
     $('sttm-btn-clear-all-covers').addEventListener('click', async () => {
         if (!localCoverCache.size) return notify('目前没有本地缓存的封面图', 'info');
-        if (!confirm(`确定要清空全部 ${localCoverCache.size} 张本地自定义封面吗？（不影响美化本身）`)) return;
+        if (!await sttmConfirm({ title: '清空本地封面', message: `确定要清空全部 ${localCoverCache.size} 张本地自定义封面吗？\n不会影响美化主题本身。`, confirmText: '确认清空', danger: true })) return;
         await clearAllLocalCovers();
         syncSettingsControls();
         renderGrid(false);
@@ -2564,9 +2697,9 @@ function buildModalDom() {
         else list.forEach(t => selectedThemes.add(t.name));
         renderGrid(false);
     });
-    $('sttm-batch-author').addEventListener('click', () => {
+    $('sttm-batch-author').addEventListener('click', async () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
-        const input = prompt('输入要批量设置的作者名（留空则清空作者）：');
+        const input = await sttmPrompt({ title: '批量设置作者', message: `已选 ${selectedThemes.size} 个美化，输入作者名（留空则清空作者）：`, placeholder: '输入作者昵称' });
         if (input === null) return;
         const clean = input.trim();
         selectedThemes.forEach(name => updateThemeMeta(name, { author: clean }));
@@ -2578,10 +2711,10 @@ function buildModalDom() {
         selectedThemes.clear();
         renderGrid(false);
     });
-    $('sttm-batch-cat').addEventListener('click', () => {
+    $('sttm-batch-cat').addEventListener('click', async () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
         const cats = getSettings().categories;
-        const target = prompt(`输入要移入的分类名（留空则为未分类）\n现有分类：${cats.join(' / ')}`);
+        const target = await sttmPrompt({ title: '批量移入分类', message: `现有分类：${cats.join(' / ') || '暂无'}\n留空则为未分类：`, placeholder: '输入分类名称' });
         if (target === null) return;
         const clean = target.trim();
         if (clean && !cats.includes(clean)) cats.push(clean);
@@ -2590,9 +2723,9 @@ function buildModalDom() {
         renderGrid(false);
         notify(`已将 ${selectedThemes.size} 个主题移入「${clean || '未分类'}」`, 'success');
     });
-    $('sttm-batch-tag').addEventListener('click', () => {
+    $('sttm-batch-tag').addEventListener('click', async () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
-        const input = prompt('输入要批量添加的标签（多个用逗号分隔）：');
+        const input = await sttmPrompt({ title: '批量添加标签', message: '多个标签请用逗号分隔：', placeholder: '例如：阅读向, 极简' });
         if (!input) return;
         const newTags = input.split(/[,，]/).map(s => s.trim()).filter(Boolean);
         if (!newTags.length) return;
@@ -2612,7 +2745,7 @@ function buildModalDom() {
     });
     $('sttm-batch-del').addEventListener('click', async () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
-        if (!confirm(`确定要永久删除选中的 ${selectedThemes.size} 个主题吗？`)) return;
+        if (!await sttmConfirm({ title: '批量删除美化', message: `确定要永久删除选中的 ${selectedThemes.size} 个美化吗？此操作不可撤销。`, confirmText: '确认删除', danger: true })) return;
         const settings = getSettings();
         let ok = 0;
         for (const name of Array.from(selectedThemes)) {
@@ -2716,7 +2849,8 @@ function buildModalDom() {
     $('sttm-btn-dup-theme').addEventListener('click', async () => {
         const src = cachedThemes.find(t => t.name === editingThemeName);
         if (!src || Object.keys(src).length <= 1) return notify('无法读取完整主题数据', 'warning');
-        const newName = prompt('输入新副本的主题名称：', `${editingThemeName} - 副本`)?.trim();
+        const rawNewName = await sttmPrompt({ title: '另存为副本', message: '输入新副本的主题名称：', defaultValue: `${editingThemeName} - 副本`, placeholder: '输入主题名称' });
+        const newName = rawNewName?.trim();
         if (!newName) return;
         try {
             await saveThemeToServer({ ...src, name: newName });
