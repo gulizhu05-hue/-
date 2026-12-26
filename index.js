@@ -1,10 +1,10 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.3.0
- * 极简设计版：去除渐变色，内置简约白黑/粉白/黑白/燕麦奶白/雾蓝白/青瓷白配色，全圆润胶囊按钮与轻盈卡片
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.4.0
+ * 全屏极简版：打开即占满全屏，彻底告别弹窗裁切/遮挡；保留极简白黑/粉白等 6 套纯色配色、圆润胶囊按钮、分类管理、批量操作与 GitHub 备份
  */
 
 const MODULE_NAME = 'st_theme_manager';
 const TOKEN_STORAGE_KEY = 'st_theme_manager_gh_token';
-const VERSION_LABEL = 'v1.3';
+const VERSION_LABEL = 'v1.4';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
@@ -21,7 +21,7 @@ const THEME_PRESETS = {
         text: '#18181b',
         muted: '#71717a',
         border: 'rgba(24, 24, 27, 0.09)',
-        shadow: '0 20px 56px rgba(0, 0, 0, 0.16)',
+        shadow: '0 16px 48px rgba(0, 0, 0, 0.14)',
     },
     pink_white: {
         label: '奶白樱粉',
@@ -36,7 +36,7 @@ const THEME_PRESETS = {
         text: '#38292e',
         muted: '#947882',
         border: 'rgba(226, 133, 158, 0.22)',
-        shadow: '0 20px 56px rgba(120, 55, 75, 0.14)',
+        shadow: '0 16px 48px rgba(120, 55, 75, 0.12)',
     },
     mono_dark: {
         label: '极简黑白',
@@ -51,7 +51,7 @@ const THEME_PRESETS = {
         text: '#f4f4f5',
         muted: '#a1a1aa',
         border: 'rgba(255, 255, 255, 0.10)',
-        shadow: '0 24px 64px rgba(0, 0, 0, 0.58)',
+        shadow: '0 20px 56px rgba(0, 0, 0, 0.55)',
     },
     cream_milk: {
         label: '燕麦奶白',
@@ -66,7 +66,7 @@ const THEME_PRESETS = {
         text: '#2f2925',
         muted: '#857b73',
         border: 'rgba(92, 80, 72, 0.13)',
-        shadow: '0 20px 56px rgba(60, 48, 38, 0.14)',
+        shadow: '0 16px 48px rgba(60, 48, 38, 0.12)',
     },
     mist_blue: {
         label: '雾蓝纯白',
@@ -81,7 +81,7 @@ const THEME_PRESETS = {
         text: '#222d3a',
         muted: '#738499',
         border: 'rgba(110, 142, 181, 0.18)',
-        shadow: '0 20px 56px rgba(34, 58, 88, 0.14)',
+        shadow: '0 16px 48px rgba(34, 58, 88, 0.12)',
     },
     sage_white: {
         label: '青瓷白',
@@ -96,7 +96,7 @@ const THEME_PRESETS = {
         text: '#243029',
         muted: '#74877c',
         border: 'rgba(111, 148, 126, 0.18)',
-        shadow: '0 20px 56px rgba(36, 62, 47, 0.13)',
+        shadow: '0 16px 48px rgba(36, 62, 47, 0.12)',
     },
 };
 
@@ -106,10 +106,8 @@ const DEFAULT_SETTINGS = Object.freeze({
     ui: {
         themeKey: 'mono_light',
         customAccent: '',
-        position: 'center',   // 'center' | 'bottom' | 'top'
-        heightPct: 76,        // 65 | 76 | 84
-        extraTopPx: 0,        // 0 ~ 140
-        viewMode: 'grid',     // 'grid' | 'list'
+        extraTopPx: 0,
+        viewMode: 'grid', // 'grid' | 'list'
     },
     github: {
         repo: '',
@@ -132,6 +130,7 @@ const SHADOW_CSS = `
     box-sizing: border-box;
 }
 
+/* 全屏容器：占满整个屏幕，无外边距裁切 */
 .sttm-overlay {
     --sttm-accent: #18181b;
     --sttm-accent-hover: #2e2e33;
@@ -143,24 +142,20 @@ const SHADOW_CSS = `
     --sttm-text: #18181b;
     --sttm-text-muted: #71717a;
     --sttm-border: rgba(24, 24, 27, 0.09);
-    --sttm-shadow: 0 20px 56px rgba(0, 0, 0, 0.16);
+    --sttm-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
     --sttm-extra-top: 0px;
-    --sttm-modal-h: 76%;
 
     position: fixed;
     inset: 0;
     width: 100%;
     height: 100%;
-    background: rgba(15, 17, 21, 0.42);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: var(--sttm-surface);
+    color: var(--sttm-text);
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: calc(46px + env(safe-area-inset-top, 0px) + var(--sttm-extra-top, 0px))
-             14px
-             calc(20px + env(safe-area-inset-bottom, 0px))
-             14px;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: calc(env(safe-area-inset-top, 0px) + var(--sttm-extra-top, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
     overscroll-behavior: contain;
 }
 
@@ -168,36 +163,15 @@ const SHADOW_CSS = `
     display: none !important;
 }
 
-.sttm-overlay.sttm-pos-center { align-items: center; }
-.sttm-overlay.sttm-pos-bottom { align-items: flex-end; }
-.sttm-overlay.sttm-pos-top    { align-items: flex-start; }
-
-.sttm-modal {
-    width: min(1020px, 100%);
-    height: var(--sttm-modal-h, 76%);
-    max-height: 100%;
-    background: var(--sttm-surface);
-    color: var(--sttm-text);
-    border: 1px solid var(--sttm-border);
-    border-radius: 22px;
-    box-shadow: var(--sttm-shadow);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    position: relative;
-}
-
-/* Header: 纯色极简，无渐变 */
+/* 顶部标题栏：极简单行 */
 .sttm-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 14px 16px 12px;
-    border-bottom: 1px solid var(--sttm-border);
+    padding: 12px 16px 8px;
     background: var(--sttm-surface);
     flex-shrink: 0;
-    flex-wrap: wrap;
 }
 
 .sttm-title-group {
@@ -208,7 +182,7 @@ const SHADOW_CSS = `
 }
 
 .sttm-title {
-    font-size: 15.5px;
+    font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.01em;
     margin: 0;
@@ -225,19 +199,26 @@ const SHADOW_CSS = `
 }
 
 .sttm-count-badge {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--sttm-text-muted);
     font-weight: 500;
 }
 
-.sttm-header-actions {
+/* 操作胶囊横向栏 */
+.sttm-action-strip {
     display: flex;
     align-items: center;
     gap: 6px;
-    flex-wrap: wrap;
+    padding: 0 16px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    flex-shrink: 0;
 }
 
-/* 圆润轻盈胶囊按钮 */
+.sttm-action-strip::-webkit-scrollbar { display: none; }
+
+/* 圆润胶囊按钮 */
 .sttm-btn {
     display: inline-flex;
     align-items: center;
@@ -254,7 +235,8 @@ const SHADOW_CSS = `
     color: var(--sttm-text);
     cursor: pointer;
     white-space: nowrap;
-    transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease, opacity 0.15s ease;
+    flex-shrink: 0;
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
 }
 
 .sttm-btn:hover {
@@ -263,7 +245,7 @@ const SHADOW_CSS = `
 }
 
 .sttm-btn:active {
-    transform: scale(0.97);
+    transform: scale(0.96);
 }
 
 .sttm-btn-primary {
@@ -275,17 +257,6 @@ const SHADOW_CSS = `
 .sttm-btn-primary:hover {
     background: var(--sttm-accent-hover);
     color: var(--sttm-accent-text);
-}
-
-.sttm-btn-ghost {
-    background: transparent;
-    border-color: transparent;
-    color: var(--sttm-text-muted);
-}
-
-.sttm-btn-ghost:hover {
-    background: var(--sttm-surface-2);
-    color: var(--sttm-text);
 }
 
 .sttm-btn-danger {
@@ -310,19 +281,19 @@ const SHADOW_CSS = `
 }
 
 .sttm-close-btn {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border-radius: 50%;
-    font-size: 13px;
+    font-size: 14px;
 }
 
-/* Toolbar */
+/* 搜索与分类区 */
 .sttm-toolbar {
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    padding: 10px 16px 12px;
+    gap: 8px;
+    padding: 0 16px 10px;
     border-bottom: 1px solid var(--sttm-border);
     background: var(--sttm-surface);
     flex-shrink: 0;
@@ -332,7 +303,6 @@ const SHADOW_CSS = `
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
 }
 
 .sttm-input,
@@ -343,8 +313,8 @@ const SHADOW_CSS = `
     color: var(--sttm-text);
     border: 1px solid transparent;
     border-radius: 999px;
-    padding: 7px 14px;
-    font-size: 12.5px;
+    padding: 8px 14px;
+    font-size: 13px;
     outline: none;
     transition: border-color 0.15s ease, background 0.15s ease;
 }
@@ -364,7 +334,7 @@ const SHADOW_CSS = `
 
 .sttm-search-input {
     flex: 1;
-    min-width: 130px;
+    min-width: 120px;
 }
 
 .sttm-filter-row {
@@ -409,7 +379,7 @@ const SHADOW_CSS = `
     padding: 3px 10px;
 }
 
-/* Batch Bar */
+/* 批量操作栏 */
 .sttm-batch-bar {
     display: flex;
     align-items: center;
@@ -426,34 +396,37 @@ const SHADOW_CSS = `
 
 .sttm-batch-bar.sttm-hidden { display: none !important; }
 
-/* Body */
+/* 主内容滚动区 */
 .sttm-body {
     flex: 1;
     overflow-y: auto;
-    padding: 14px 16px 18px;
+    padding: 14px 16px 28px;
     background: var(--sttm-surface);
     -webkit-overflow-scrolling: touch;
 }
 
 .sttm-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 12px;
+    max-width: 1280px;
+    margin: 0 auto;
 }
 
 .sttm-grid.sttm-list-view {
     grid-template-columns: 1fr;
     gap: 9px;
+    max-width: 900px;
 }
 
 .sttm-empty {
     text-align: center;
-    padding: 44px 16px;
+    padding: 56px 16px;
     color: var(--sttm-text-muted);
-    font-size: 13px;
+    font-size: 13.5px;
 }
 
-/* Card: 轻盈圆润卡片 */
+/* 卡片 */
 .sttm-card {
     display: flex;
     flex-direction: column;
@@ -462,7 +435,6 @@ const SHADOW_CSS = `
     background: var(--sttm-surface-2);
     overflow: hidden;
     position: relative;
-    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
 }
 
 .sttm-card.sttm-active {
@@ -477,7 +449,7 @@ const SHADOW_CSS = `
 
 .sttm-preview {
     position: relative;
-    height: 100px;
+    height: 102px;
     margin: 7px 7px 0;
     border-radius: 13px;
     background: #18181b;
@@ -676,11 +648,11 @@ const SHADOW_CSS = `
     background: rgba(239, 68, 68, 0.08);
 }
 
-/* List View */
+/* 列表视图 */
 .sttm-list-view .sttm-card {
     flex-direction: row;
     align-items: center;
-    padding: 8px 11px;
+    padding: 9px 11px;
     gap: 10px;
     border-radius: 16px;
 }
@@ -694,9 +666,7 @@ const SHADOW_CSS = `
 }
 
 .sttm-list-view .sttm-mock-bubbles,
-.sttm-list-view .sttm-badge-active {
-    display: none;
-}
+.sttm-list-view .sttm-badge-active { display: none; }
 
 .sttm-list-view .sttm-auto-preview {
     padding: 5px;
@@ -719,25 +689,19 @@ const SHADOW_CSS = `
     flex-shrink: 0;
 }
 
-.sttm-list-view .sttm-card-actions-row {
-    width: auto;
-}
+.sttm-list-view .sttm-card-actions-row { width: auto; }
+.sttm-list-view .sttm-card-actions-row .sttm-btn { flex: none; padding: 5px 10px; }
 
-.sttm-list-view .sttm-card-actions-row .sttm-btn {
-    flex: none;
-    padding: 5px 10px;
-}
-
-/* Sub-modals */
+/* 子弹窗 */
 .sttm-submodal-backdrop {
     position: absolute;
     inset: 0;
-    background: rgba(15, 17, 21, 0.45);
+    background: rgba(15, 17, 21, 0.42);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 14px;
+    padding: 16px;
     z-index: 30;
 }
 
@@ -745,12 +709,12 @@ const SHADOW_CSS = `
 
 .sttm-submodal {
     width: min(460px, 100%);
-    max-height: 90%;
+    max-height: 88%;
     overflow-y: auto;
     background: var(--sttm-surface);
     color: var(--sttm-text);
     border: 1px solid var(--sttm-border);
-    border-radius: 20px;
+    border-radius: 22px;
     padding: 18px;
     box-shadow: var(--sttm-shadow);
     display: flex;
@@ -760,7 +724,7 @@ const SHADOW_CSS = `
 
 .sttm-submodal h3 {
     margin: 0;
-    font-size: 15px;
+    font-size: 15.5px;
     font-weight: 600;
 }
 
@@ -817,7 +781,6 @@ const SHADOW_CSS = `
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s ease;
 }
 
 .sttm-palette-item.active {
@@ -837,7 +800,7 @@ const SHADOW_CSS = `
     display: flex;
     flex-direction: column;
     gap: 7px;
-    max-height: 210px;
+    max-height: 220px;
     overflow-y: auto;
 }
 
@@ -857,30 +820,24 @@ input[type="range"] {
 }
 
 @media (max-width: 640px) {
-    .sttm-overlay {
-        padding: calc(54px + env(safe-area-inset-top, 0px) + var(--sttm-extra-top, 0px))
-                 10px
-                 calc(18px + env(safe-area-inset-bottom, 0px))
-                 10px;
-    }
-    .sttm-modal {
-        border-radius: 24px;
-    }
     .sttm-header {
-        padding: 12px 14px 10px;
+        padding: 12px 14px 8px;
+    }
+    .sttm-action-strip {
+        padding: 0 14px 9px;
     }
     .sttm-toolbar {
-        padding: 9px 14px 10px;
+        padding: 0 14px 10px;
     }
     .sttm-body {
-        padding: 12px 12px 16px;
+        padding: 12px 12px 24px;
     }
     .sttm-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
     }
     .sttm-preview {
-        height: 86px;
+        height: 88px;
     }
 }
 `;
@@ -895,6 +852,7 @@ let sortMode = 'fav_first';
 let editingThemeName = null;
 let previousThemeName = '';
 let batchMode = false;
+let prevBodyOverflow = '';
 const selectedThemes = new Set();
 
 function $(id) {
@@ -995,7 +953,7 @@ function base64ToUtf8(b64) {
     return new TextDecoder().decode(bytes);
 }
 
-/* ---------- 视口定位与极简主题色 ---------- */
+/* ---------- 全屏视口同步与极简主题色 ---------- */
 
 function syncHostViewport() {
     if (!hostEl) return;
@@ -1035,16 +993,12 @@ function applyUiAppearance() {
     overlay.style.setProperty('--sttm-text-muted', p.muted);
     overlay.style.setProperty('--sttm-border', p.border);
     overlay.style.setProperty('--sttm-shadow', p.shadow);
-
-    overlay.classList.remove('sttm-pos-center', 'sttm-pos-bottom', 'sttm-pos-top');
-    overlay.classList.add(`sttm-pos-${ui.position || 'center'}`);
-    overlay.style.setProperty('--sttm-modal-h', `${ui.heightPct || 76}%`);
     overlay.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
 
     const grid = $('sttm-grid');
     if (grid) grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
     const viewBtn = $('sttm-btn-view');
-    if (viewBtn) viewBtn.textContent = ui.viewMode === 'list' ? '卡片' : '列表';
+    if (viewBtn) viewBtn.textContent = ui.viewMode === 'list' ? '卡片视图' : '列表视图';
 
     syncHostViewport();
 }
@@ -1555,7 +1509,7 @@ function compressImageFile(file, maxWidth = 480, quality = 0.78) {
     });
 }
 
-/* ---------- 插件主题色 & 位置微调 ---------- */
+/* ---------- 插件主题色 ---------- */
 
 function openAppearanceSubmodal() {
     const { ui } = getSettings();
@@ -1580,8 +1534,6 @@ function openAppearanceSubmodal() {
 
     const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
     $('sttm-custom-color').value = ui.customAccent || activePreset.accent;
-    $('sttm-pos-select').value = ui.position || 'center';
-    $('sttm-height-select').value = String(ui.heightPct || 76);
     $('sttm-offset-range').value = String(ui.extraTopPx || 0);
     $('sttm-offset-val').textContent = `${ui.extraTopPx || 0}px`;
 
@@ -1782,7 +1734,7 @@ async function restoreFromGitHub() {
     }
 }
 
-/* ---------- Shadow DOM 挂载与事件绑定 ---------- */
+/* ---------- Shadow DOM 全屏挂载与事件绑定 ---------- */
 
 function buildModalDom() {
     if (hostEl && shadowRoot) return;
@@ -1798,196 +1750,178 @@ function buildModalDom() {
     shadowRoot = hostEl.attachShadow({ mode: 'open' });
     shadowRoot.innerHTML = `
         <style>${SHADOW_CSS}</style>
-        <div id="sttm-overlay" class="sttm-overlay sttm-hidden">
-            <div class="sttm-modal" role="dialog" aria-modal="true" aria-label="酒馆美化管理器">
-                <div class="sttm-header">
-                    <div class="sttm-title-group">
-                        <h2 class="sttm-title">美化管理</h2>
-                        <span class="sttm-ver">${VERSION_LABEL}</span>
-                        <span id="sttm-count-badge" class="sttm-count-badge">0</span>
-                    </div>
-                    <div class="sttm-header-actions">
-                        <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm" style="display:none;">撤回</button>
-                        <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm">导入</button>
-                        <input type="file" id="sttm-file-import" accept=".json,application/json" multiple style="display:none;" />
-                        <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量</button>
-                        <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表</button>
-                        <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色与位置</button>
-                        <button type="button" id="sttm-btn-sync" class="sttm-btn sttm-btn-sm">备份</button>
-                        <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
-                    </div>
+        <div id="sttm-overlay" class="sttm-overlay sttm-hidden" role="dialog" aria-modal="true" aria-label="酒馆美化管理器">
+            <div class="sttm-header">
+                <div class="sttm-title-group">
+                    <h2 class="sttm-title">美化管理</h2>
+                    <span class="sttm-ver">${VERSION_LABEL}</span>
+                    <span id="sttm-count-badge" class="sttm-count-badge">0</span>
                 </div>
+                <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
+            </div>
 
-                <div class="sttm-toolbar">
-                    <div class="sttm-search-row">
-                        <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
-                        <select id="sttm-sort" class="sttm-select" title="排序">
-                            <option value="fav_first">收藏优先</option>
-                            <option value="name_asc">名称 A → Z</option>
-                            <option value="name_desc">名称 Z → A</option>
-                        </select>
-                        <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm" title="刷新">刷新</button>
-                    </div>
-                    <div id="sttm-cat-bar" class="sttm-filter-row"></div>
-                    <div id="sttm-tag-bar" class="sttm-filter-row"></div>
+            <div class="sttm-action-strip">
+                <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm" style="display:none;">撤回上个主题</button>
+                <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
+                <input type="file" id="sttm-file-import" accept=".json,application/json" multiple style="display:none;" />
+                <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色主题</button>
+                <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
+                <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表视图</button>
+                <button type="button" id="sttm-btn-sync" class="sttm-btn sttm-btn-sm">GitHub 备份</button>
+                <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新</button>
+            </div>
+
+            <div class="sttm-toolbar">
+                <div class="sttm-search-row">
+                    <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
+                    <select id="sttm-sort" class="sttm-select" title="排序">
+                        <option value="fav_first">收藏优先</option>
+                        <option value="name_asc">名称 A → Z</option>
+                        <option value="name_desc">名称 Z → A</option>
+                    </select>
                 </div>
+                <div id="sttm-cat-bar" class="sttm-filter-row"></div>
+                <div id="sttm-tag-bar" class="sttm-filter-row"></div>
+            </div>
 
-                <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden">
-                    <span id="sttm-batch-info">已选 0 个</span>
+            <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden">
+                <span id="sttm-batch-info">已选 0 个</span>
+                <div class="sttm-row">
+                    <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
+                    <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
+                    <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
+                    <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
+                    <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
+                </div>
+            </div>
+
+            <div class="sttm-body">
+                <div id="sttm-grid" class="sttm-grid"></div>
+            </div>
+
+            <!-- 分类管理 -->
+            <div id="sttm-cat-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+                <div class="sttm-submodal">
+                    <h3>管理分类</h3>
                     <div class="sttm-row">
-                        <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
-                        <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
-                        <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
-                        <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
-                        <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
+                        <input type="text" id="sttm-new-cat-input" class="sttm-input" style="flex:1;" placeholder="输入新分类名称（如：古风、极简）" />
+                        <button type="button" id="sttm-btn-add-cat" class="sttm-btn sttm-btn-primary">添加</button>
+                    </div>
+                    <div id="sttm-cat-list" class="sttm-cat-list"></div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
+                        <button type="button" id="sttm-cat-close" class="sttm-btn">完成</button>
                     </div>
                 </div>
+            </div>
 
-                <div class="sttm-body">
-                    <div id="sttm-grid" class="sttm-grid"></div>
-                </div>
-
-                <!-- 分类管理 -->
-                <div id="sttm-cat-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                    <div class="sttm-submodal">
-                        <h3>管理分类</h3>
+            <!-- 编辑单个主题 -->
+            <div id="sttm-edit-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+                <div class="sttm-submodal">
+                    <h3 id="sttm-edit-title">编辑美化</h3>
+                    <div class="sttm-field">
+                        <label>所属分类</label>
+                        <select id="sttm-edit-category" class="sttm-select"></select>
+                    </div>
+                    <div class="sttm-field">
+                        <label>标签（逗号分隔）</label>
+                        <input type="text" id="sttm-edit-tags" class="sttm-input" placeholder="例如：深色, 阅读向, 手机适配" />
+                        <div class="sttm-row" id="sttm-preset-tags"></div>
+                    </div>
+                    <div class="sttm-field">
+                        <label>备注</label>
+                        <textarea id="sttm-edit-note" class="sttm-textarea" rows="2" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
+                    </div>
+                    <div class="sttm-field">
+                        <label>预览图（链接或上传本地截图自动压缩）</label>
                         <div class="sttm-row">
-                            <input type="text" id="sttm-new-cat-input" class="sttm-input" style="flex:1;" placeholder="输入新分类名称（如：古风、极简）" />
-                            <button type="button" id="sttm-btn-add-cat" class="sttm-btn sttm-btn-primary">添加</button>
-                        </div>
-                        <div id="sttm-cat-list" class="sttm-cat-list"></div>
-                        <div class="sttm-row" style="justify-content:flex-end;">
-                            <button type="button" id="sttm-cat-close" class="sttm-btn">完成</button>
+                            <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="留空则使用自动配色预览" />
+                            <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm">选图</button>
+                            <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">清空</button>
+                            <input type="file" id="sttm-file-img" accept="image/*" style="display:none;" />
                         </div>
                     </div>
-                </div>
-
-                <!-- 编辑单个主题 -->
-                <div id="sttm-edit-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                    <div class="sttm-submodal">
-                        <h3 id="sttm-edit-title">编辑美化</h3>
-                        <div class="sttm-field">
-                            <label>所属分类</label>
-                            <select id="sttm-edit-category" class="sttm-select"></select>
-                        </div>
-                        <div class="sttm-field">
-                            <label>标签（逗号分隔）</label>
-                            <input type="text" id="sttm-edit-tags" class="sttm-input" placeholder="例如：深色, 阅读向, 手机适配" />
-                            <div class="sttm-row" id="sttm-preset-tags"></div>
-                        </div>
-                        <div class="sttm-field">
-                            <label>备注</label>
-                            <textarea id="sttm-edit-note" class="sttm-textarea" rows="2" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
-                        </div>
-                        <div class="sttm-field">
-                            <label>预览图（链接或上传本地截图自动压缩）</label>
-                            <div class="sttm-row">
-                                <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="留空则使用自动配色预览" />
-                                <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm">选图</button>
-                                <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">清空</button>
-                                <input type="file" id="sttm-file-img" accept="image/*" style="display:none;" />
-                            </div>
-                        </div>
-                        <div class="sttm-field">
-                            <label>Custom CSS 预览</label>
-                            <textarea id="sttm-edit-css" class="sttm-textarea" rows="3" readonly placeholder="该主题不含 Custom CSS"></textarea>
-                            <div class="sttm-row">
-                                <button type="button" id="sttm-btn-copy-css" class="sttm-btn sttm-btn-sm">复制 CSS</button>
-                                <button type="button" id="sttm-btn-dup-theme" class="sttm-btn sttm-btn-sm">另存为副本</button>
-                            </div>
-                        </div>
-                        <div class="sttm-row" style="justify-content:flex-end;">
-                            <button type="button" id="sttm-edit-cancel" class="sttm-btn">取消</button>
-                            <button type="button" id="sttm-edit-save" class="sttm-btn sttm-btn-primary">保存</button>
+                    <div class="sttm-field">
+                        <label>Custom CSS 预览</label>
+                        <textarea id="sttm-edit-css" class="sttm-textarea" rows="3" readonly placeholder="该主题不含 Custom CSS"></textarea>
+                        <div class="sttm-row">
+                            <button type="button" id="sttm-btn-copy-css" class="sttm-btn sttm-btn-sm">复制 CSS</button>
+                            <button type="button" id="sttm-btn-dup-theme" class="sttm-btn sttm-btn-sm">另存为副本</button>
                         </div>
                     </div>
-                </div>
-
-                <!-- 配色与位置 -->
-                <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                    <div class="sttm-submodal">
-                        <h3>配色与位置</h3>
-                        <div class="sttm-field">
-                            <label>简约主题色</label>
-                            <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
-                        </div>
-                        <div class="sttm-field">
-                            <label>自定义强调色（可选）</label>
-                            <div class="sttm-row">
-                                <input type="color" id="sttm-custom-color" style="width:36px; height:36px; border:none; border-radius:50%; background:none; cursor:pointer;" />
-                                <span class="sttm-help">点色块微调按钮主色</span>
-                            </div>
-                        </div>
-                        <div class="sttm-row">
-                            <div class="sttm-field" style="flex:1;">
-                                <label>弹窗停靠位置</label>
-                                <select id="sttm-pos-select" class="sttm-select">
-                                    <option value="center">屏幕正中</option>
-                                    <option value="bottom">偏下（单手友好）</option>
-                                    <option value="top">顶栏下方</option>
-                                </select>
-                            </div>
-                            <div class="sttm-field" style="flex:1;">
-                                <label>弹窗高度</label>
-                                <select id="sttm-height-select" class="sttm-select">
-                                    <option value="65">紧凑 (65%)</option>
-                                    <option value="76">适中 (76%)</option>
-                                    <option value="84">大屏 (84%)</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="sttm-field">
-                            <label>顶部额外下移微调：<strong id="sttm-offset-val">0px</strong></label>
-                            <input type="range" id="sttm-offset-range" min="0" max="140" step="4" value="0" />
-                        </div>
-                        <div class="sttm-row" style="justify-content:flex-end;">
-                            <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
-                        </div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
+                        <button type="button" id="sttm-edit-cancel" class="sttm-btn">取消</button>
+                        <button type="button" id="sttm-edit-save" class="sttm-btn sttm-btn-primary">保存</button>
                     </div>
                 </div>
+            </div>
 
-                <!-- GitHub 备份同步 -->
-                <div id="sttm-sync-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                    <div class="sttm-submodal">
-                        <h3>GitHub 备份与同步</h3>
-                        <div class="sttm-help">
-                            将美化 JSON、分类、标签、收藏、备注与配色备份到你的 GitHub 私有仓库；Token 仅存本地浏览器。
-                        </div>
-                        <div class="sttm-field">
-                            <label>备份仓库（用户名/仓库名）</label>
-                            <input type="text" id="sttm-gh-repo" class="sttm-input" placeholder="例如：yourname/my-st-themes-backup" />
-                        </div>
+            <!-- 配色主题 -->
+            <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+                <div class="sttm-submodal">
+                    <h3>配色主题</h3>
+                    <div class="sttm-field">
+                        <label>简约纯色方案</label>
+                        <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
+                    </div>
+                    <div class="sttm-field">
+                        <label>自定义强调色（可选）</label>
                         <div class="sttm-row">
-                            <div class="sttm-field" style="flex:1;">
-                                <label>分支名</label>
-                                <input type="text" id="sttm-gh-branch" class="sttm-input" placeholder="main" />
-                            </div>
-                            <div class="sttm-field" style="flex:1;">
-                                <label>备份文件名</label>
-                                <input type="text" id="sttm-gh-path" class="sttm-input" placeholder="st-theme-backup.json" />
-                            </div>
+                            <input type="color" id="sttm-custom-color" style="width:36px; height:36px; border:none; border-radius:50%; background:none; cursor:pointer;" />
+                            <span class="sttm-help">点色块微调按钮主色</span>
                         </div>
-                        <div class="sttm-field">
-                            <label>GitHub Token（Contents 读写权限）</label>
-                            <input type="password" id="sttm-gh-token" class="sttm-input" placeholder="github_pat_..." />
+                    </div>
+                    <div class="sttm-field">
+                        <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
+                        <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
+                        <div class="sttm-help">如遇异形屏/状态栏贴顶，向右微调即可下移标题栏。</div>
+                    </div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
+                        <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- GitHub 备份同步 -->
+            <div id="sttm-sync-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+                <div class="sttm-submodal">
+                    <h3>GitHub 备份与同步</h3>
+                    <div class="sttm-help">
+                        将美化 JSON、分类、标签、收藏、备注与配色备份到你的 GitHub 私有仓库；Token 仅存本地浏览器。
+                    </div>
+                    <div class="sttm-field">
+                        <label>备份仓库（用户名/仓库名）</label>
+                        <input type="text" id="sttm-gh-repo" class="sttm-input" placeholder="例如：yourname/my-st-themes-backup" />
+                    </div>
+                    <div class="sttm-row">
+                        <div class="sttm-field" style="flex:1;">
+                            <label>分支名</label>
+                            <input type="text" id="sttm-gh-branch" class="sttm-input" placeholder="main" />
                         </div>
-                        <label class="sttm-row" style="font-size:12px; cursor:pointer;">
-                            <input type="checkbox" id="sttm-gh-overwrite" />
-                            <span>恢复时覆盖本地同名主题</span>
-                        </label>
-                        <div class="sttm-row">
-                            <button type="button" id="sttm-btn-gh-backup" class="sttm-btn sttm-btn-primary" style="flex:1;">备份到 GitHub</button>
-                            <button type="button" id="sttm-btn-gh-restore" class="sttm-btn" style="flex:1;">从 GitHub 恢复</button>
+                        <div class="sttm-field" style="flex:1;">
+                            <label>备份文件名</label>
+                            <input type="text" id="sttm-gh-path" class="sttm-input" placeholder="st-theme-backup.json" />
                         </div>
-                        <div class="sttm-row">
-                            <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">本地导出备份</button>
-                            <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">本地恢复备份</button>
-                            <input type="file" id="sttm-file-local-restore" accept=".json,application/json" style="display:none;" />
-                        </div>
-                        <div id="sttm-sync-status" class="sttm-sync-status"></div>
-                        <div class="sttm-row" style="justify-content:flex-end;">
-                            <button type="button" id="sttm-sync-close" class="sttm-btn">关闭</button>
-                        </div>
+                    </div>
+                    <div class="sttm-field">
+                        <label>GitHub Token（Contents 读写权限）</label>
+                        <input type="password" id="sttm-gh-token" class="sttm-input" placeholder="github_pat_..." />
+                    </div>
+                    <label class="sttm-row" style="font-size:12px; cursor:pointer;">
+                        <input type="checkbox" id="sttm-gh-overwrite" />
+                        <span>恢复时覆盖本地同名主题</span>
+                    </label>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-gh-backup" class="sttm-btn sttm-btn-primary" style="flex:1;">备份到 GitHub</button>
+                        <button type="button" id="sttm-btn-gh-restore" class="sttm-btn" style="flex:1;">从 GitHub 恢复</button>
+                    </div>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">本地导出备份</button>
+                        <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">本地恢复备份</button>
+                        <input type="file" id="sttm-file-local-restore" accept=".json,application/json" style="display:none;" />
+                    </div>
+                    <div id="sttm-sync-status" class="sttm-sync-status"></div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
+                        <button type="button" id="sttm-sync-close" class="sttm-btn">关闭</button>
                     </div>
                 </div>
             </div>
@@ -2011,11 +1945,7 @@ function buildModalDom() {
         presetContainer.appendChild(chip);
     });
 
-    const overlay = $('sttm-overlay');
     $('sttm-btn-close').addEventListener('click', closeManager);
-    overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) closeManager();
-    });
     $('sttm-btn-undo').addEventListener('click', () => {
         if (previousThemeName) applyThemeByName(previousThemeName, true);
     });
@@ -2187,18 +2117,6 @@ function buildModalDom() {
         saveSettings();
         applyUiAppearance();
     });
-    $('sttm-pos-select').addEventListener('change', (e) => {
-        const s = getSettings();
-        s.ui.position = e.target.value;
-        saveSettings();
-        applyUiAppearance();
-    });
-    $('sttm-height-select').addEventListener('change', (e) => {
-        const s = getSettings();
-        s.ui.heightPct = Number(e.target.value) || 76;
-        saveSettings();
-        applyUiAppearance();
-    });
     $('sttm-offset-range').addEventListener('input', (e) => {
         const val = Number(e.target.value) || 0;
         $('sttm-offset-val').textContent = `${val}px`;
@@ -2248,6 +2166,8 @@ async function refreshAll() {
 async function openManager() {
     buildModalDom();
     applyUiAppearance();
+    prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     hostEl.style.setProperty('display', 'block', 'important');
     hostEl.style.setProperty('pointer-events', 'auto', 'important');
     $('sttm-overlay').classList.remove('sttm-hidden');
@@ -2261,6 +2181,7 @@ function closeManager() {
         hostEl.style.setProperty('display', 'none', 'important');
         hostEl.style.setProperty('pointer-events', 'none', 'important');
     }
+    document.body.style.overflow = prevBodyOverflow || '';
     closeEditSubmodal();
     closeSyncSubmodal();
     closeCategorySubmodal();
@@ -2280,7 +2201,7 @@ function mountEntryPoints() {
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 10px;">
-                    极简卡片/列表管理本地美化 JSON，支持分类、标签、配色预览、白黑/粉白等极简主题色与 GitHub 备份。
+                    全屏极简管理本地美化 JSON，支持分类、标签、配色预览、白黑/粉白等极简配色与 GitHub 备份。
                 </p>
                 <div style="display:flex; gap:8px;">
                     <button type="button" id="sttm-open-from-settings" class="menu_button">打开美化管理器</button>
