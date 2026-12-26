@@ -1,10 +1,10 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.4.0
- * 全屏极简版：打开即占满全屏，彻底告别弹窗裁切/遮挡；保留极简白黑/粉白等 6 套纯色配色、圆润胶囊按钮、分类管理、批量操作与 GitHub 备份
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.5.0
+ * 改用原生 HTML5 <dialog>.showModal() 顶层全屏渲染 + 强作用域 CSS，彻底解决透明/偏移/显示不出来的问题
  */
 
 const MODULE_NAME = 'st_theme_manager';
 const TOKEN_STORAGE_KEY = 'st_theme_manager_gh_token';
-const VERSION_LABEL = 'v1.4';
+const VERSION_LABEL = 'v1.5';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
@@ -16,11 +16,11 @@ const THEME_PRESETS = {
         accentText: '#ffffff',
         soft: 'rgba(24, 24, 27, 0.08)',
         surface: '#ffffff',
-        surface2: '#f6f6f8',
-        inputBg: '#f3f4f6',
+        surface2: '#f5f5f7',
+        inputBg: '#f1f2f5',
         text: '#18181b',
         muted: '#71717a',
-        border: 'rgba(24, 24, 27, 0.09)',
+        border: 'rgba(24, 24, 27, 0.10)',
         shadow: '0 16px 48px rgba(0, 0, 0, 0.14)',
     },
     pink_white: {
@@ -107,7 +107,7 @@ const DEFAULT_SETTINGS = Object.freeze({
         themeKey: 'mono_light',
         customAccent: '',
         extraTopPx: 0,
-        viewMode: 'grid', // 'grid' | 'list'
+        viewMode: 'grid',
     },
     github: {
         repo: '',
@@ -116,734 +116,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     },
 });
 
-const SHADOW_CSS = `
-:host {
-    all: initial;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "MiSans", "Segoe UI", "Microsoft YaHei", sans-serif;
-    font-size: 14px;
-    line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
-    -webkit-text-size-adjust: 100%;
-}
-
-*, *::before, *::after {
-    box-sizing: border-box;
-}
-
-/* 全屏容器：占满整个屏幕，无外边距裁切 */
-.sttm-overlay {
-    --sttm-accent: #18181b;
-    --sttm-accent-hover: #2e2e33;
-    --sttm-accent-text: #ffffff;
-    --sttm-accent-soft: rgba(24, 24, 27, 0.08);
-    --sttm-surface: #ffffff;
-    --sttm-surface-2: #f6f6f8;
-    --sttm-input-bg: #f3f4f6;
-    --sttm-text: #18181b;
-    --sttm-text-muted: #71717a;
-    --sttm-border: rgba(24, 24, 27, 0.09);
-    --sttm-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
-    --sttm-extra-top: 0px;
-
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    background: var(--sttm-surface);
-    color: var(--sttm-text);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding-top: calc(env(safe-area-inset-top, 0px) + var(--sttm-extra-top, 0px));
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    overscroll-behavior: contain;
-}
-
-.sttm-overlay.sttm-hidden {
-    display: none !important;
-}
-
-/* 顶部标题栏：极简单行 */
-.sttm-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 12px 16px 8px;
-    background: var(--sttm-surface);
-    flex-shrink: 0;
-}
-
-.sttm-title-group {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-}
-
-.sttm-title {
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    margin: 0;
-    white-space: nowrap;
-}
-
-.sttm-ver {
-    font-size: 10.5px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: var(--sttm-accent-soft);
-    color: var(--sttm-text);
-    font-weight: 500;
-}
-
-.sttm-count-badge {
-    font-size: 12px;
-    color: var(--sttm-text-muted);
-    font-weight: 500;
-}
-
-/* 操作胶囊横向栏 */
-.sttm-action-strip {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 0 16px 10px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    flex-shrink: 0;
-}
-
-.sttm-action-strip::-webkit-scrollbar { display: none; }
-
-/* 圆润胶囊按钮 */
-.sttm-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    padding: 6px 13px;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.2;
-    font-family: inherit;
-    border-radius: 999px;
-    border: 1px solid var(--sttm-border);
-    background: var(--sttm-surface-2);
-    color: var(--sttm-text);
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-    transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
-}
-
-.sttm-btn:hover {
-    background: var(--sttm-accent-soft);
-    border-color: transparent;
-}
-
-.sttm-btn:active {
-    transform: scale(0.96);
-}
-
-.sttm-btn-primary {
-    background: var(--sttm-accent);
-    border-color: transparent;
-    color: var(--sttm-accent-text);
-}
-
-.sttm-btn-primary:hover {
-    background: var(--sttm-accent-hover);
-    color: var(--sttm-accent-text);
-}
-
-.sttm-btn-danger {
-    background: rgba(239, 68, 68, 0.08);
-    border-color: transparent;
-    color: #dc2626;
-}
-
-.sttm-btn-danger:hover {
-    background: rgba(239, 68, 68, 0.16);
-}
-
-.sttm-btn-sm {
-    padding: 5px 11px;
-    font-size: 11.5px;
-}
-
-.sttm-btn-active {
-    background: var(--sttm-accent);
-    border-color: transparent;
-    color: var(--sttm-accent-text);
-}
-
-.sttm-close-btn {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border-radius: 50%;
-    font-size: 14px;
-}
-
-/* 搜索与分类区 */
-.sttm-toolbar {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 0 16px 10px;
-    border-bottom: 1px solid var(--sttm-border);
-    background: var(--sttm-surface);
-    flex-shrink: 0;
-}
-
-.sttm-search-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.sttm-input,
-.sttm-select,
-.sttm-textarea {
-    font-family: inherit;
-    background: var(--sttm-input-bg);
-    color: var(--sttm-text);
-    border: 1px solid transparent;
-    border-radius: 999px;
-    padding: 8px 14px;
-    font-size: 13px;
-    outline: none;
-    transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.sttm-textarea {
-    border-radius: 14px;
-    padding: 9px 12px;
-    resize: vertical;
-}
-
-.sttm-input:focus,
-.sttm-select:focus,
-.sttm-textarea:focus {
-    border-color: var(--sttm-accent);
-    background: var(--sttm-surface);
-}
-
-.sttm-search-input {
-    flex: 1;
-    min-width: 120px;
-}
-
-.sttm-filter-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    padding-bottom: 1px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-}
-
-.sttm-filter-row::-webkit-scrollbar { display: none; }
-
-.sttm-chip {
-    font-family: inherit;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 500;
-    background: var(--sttm-surface-2);
-    border: 1px solid transparent;
-    color: var(--sttm-text-muted);
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-    transition: all 0.15s ease;
-}
-
-.sttm-chip:hover {
-    color: var(--sttm-text);
-    background: var(--sttm-accent-soft);
-}
-
-.sttm-chip.active {
-    background: var(--sttm-accent);
-    color: var(--sttm-accent-text);
-}
-
-.sttm-chip-sub {
-    font-size: 11px;
-    padding: 3px 10px;
-}
-
-/* 批量操作栏 */
-.sttm-batch-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 8px 16px;
-    background: var(--sttm-accent-soft);
-    border-bottom: 1px solid var(--sttm-border);
-    font-size: 12px;
-    font-weight: 500;
-    flex-shrink: 0;
-}
-
-.sttm-batch-bar.sttm-hidden { display: none !important; }
-
-/* 主内容滚动区 */
-.sttm-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 14px 16px 28px;
-    background: var(--sttm-surface);
-    -webkit-overflow-scrolling: touch;
-}
-
-.sttm-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
-    max-width: 1280px;
-    margin: 0 auto;
-}
-
-.sttm-grid.sttm-list-view {
-    grid-template-columns: 1fr;
-    gap: 9px;
-    max-width: 900px;
-}
-
-.sttm-empty {
-    text-align: center;
-    padding: 56px 16px;
-    color: var(--sttm-text-muted);
-    font-size: 13.5px;
-}
-
-/* 卡片 */
-.sttm-card {
-    display: flex;
-    flex-direction: column;
-    border-radius: 18px;
-    border: 1px solid var(--sttm-border);
-    background: var(--sttm-surface-2);
-    overflow: hidden;
-    position: relative;
-}
-
-.sttm-card.sttm-active {
-    border-color: var(--sttm-accent);
-    box-shadow: 0 0 0 1px var(--sttm-accent);
-}
-
-.sttm-card.sttm-selected {
-    border-color: var(--sttm-accent);
-    background: var(--sttm-accent-soft);
-}
-
-.sttm-preview {
-    position: relative;
-    height: 102px;
-    margin: 7px 7px 0;
-    border-radius: 13px;
-    background: #18181b;
-    overflow: hidden;
-    cursor: pointer;
-}
-
-.sttm-preview-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.sttm-auto-preview {
-    width: 100%;
-    height: 100%;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-}
-
-.sttm-mock-bubbles {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.sttm-mock-msg {
-    border-radius: 9px;
-    padding: 4px 8px;
-    font-size: 10.5px;
-    line-height: 1.3;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.sttm-swatches {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.sttm-swatch {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    display: inline-block;
-}
-
-.sttm-badge-active {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 600;
-    background: var(--sttm-accent);
-    color: var(--sttm-accent-text);
-}
-
-.sttm-batch-check {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    border: 1.5px solid #fff;
-    background: rgba(0, 0, 0, 0.42);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-.sttm-batch-check.checked {
-    background: var(--sttm-accent);
-    border-color: var(--sttm-accent);
-    color: var(--sttm-accent-text);
-}
-
-.sttm-fav-btn {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    border: none;
-    background: rgba(0, 0, 0, 0.36);
-    backdrop-filter: blur(4px);
-    color: rgba(255, 255, 255, 0.85);
-    font-size: 13px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-}
-
-.sttm-fav-btn.is-fav { color: #fbbf24; }
-
-.sttm-card-content {
-    padding: 9px 10px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    flex: 1;
-}
-
-.sttm-card-name-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-}
-
-.sttm-card-name {
-    font-size: 13px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.sttm-cat-badge {
-    font-size: 10px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: var(--sttm-accent-soft);
-    color: var(--sttm-text);
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-.sttm-card-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-}
-
-.sttm-tag-pill {
-    font-size: 10px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--sttm-surface);
-    color: var(--sttm-text-muted);
-}
-
-.sttm-card-note {
-    font-size: 11px;
-    color: var(--sttm-text-muted);
-    line-height: 1.4;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    min-height: 15px;
-}
-
-.sttm-card-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    margin-top: auto;
-    padding-top: 7px;
-}
-
-.sttm-card-actions-row {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    width: 100%;
-}
-
-.sttm-card-actions-row .sttm-btn {
-    flex: 1;
-    padding: 5px 6px;
-    min-width: 0;
-    background: var(--sttm-surface);
-}
-
-.sttm-card-actions-row .sttm-btn.sttm-btn-primary {
-    background: var(--sttm-accent);
-}
-
-.sttm-card-actions-row .sttm-btn.sttm-btn-danger {
-    background: rgba(239, 68, 68, 0.08);
-}
-
-/* 列表视图 */
-.sttm-list-view .sttm-card {
-    flex-direction: row;
-    align-items: center;
-    padding: 9px 11px;
-    gap: 10px;
-    border-radius: 16px;
-}
-
-.sttm-list-view .sttm-preview {
-    width: 56px;
-    height: 46px;
-    margin: 0;
-    border-radius: 10px;
-    flex-shrink: 0;
-}
-
-.sttm-list-view .sttm-mock-bubbles,
-.sttm-list-view .sttm-badge-active { display: none; }
-
-.sttm-list-view .sttm-auto-preview {
-    padding: 5px;
-    justify-content: center;
-    align-items: center;
-}
-
-.sttm-list-view .sttm-card-content {
-    padding: 0;
-    min-width: 0;
-    gap: 2px;
-}
-
-.sttm-list-view .sttm-card-note { -webkit-line-clamp: 1; }
-
-.sttm-list-view .sttm-card-actions {
-    flex-direction: row;
-    margin-top: 0;
-    padding-top: 0;
-    flex-shrink: 0;
-}
-
-.sttm-list-view .sttm-card-actions-row { width: auto; }
-.sttm-list-view .sttm-card-actions-row .sttm-btn { flex: none; padding: 5px 10px; }
-
-/* 子弹窗 */
-.sttm-submodal-backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgba(15, 17, 21, 0.42);
-    backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 30;
-}
-
-.sttm-submodal-backdrop.sttm-hidden { display: none !important; }
-
-.sttm-submodal {
-    width: min(460px, 100%);
-    max-height: 88%;
-    overflow-y: auto;
-    background: var(--sttm-surface);
-    color: var(--sttm-text);
-    border: 1px solid var(--sttm-border);
-    border-radius: 22px;
-    padding: 18px;
-    box-shadow: var(--sttm-shadow);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.sttm-submodal h3 {
-    margin: 0;
-    font-size: 15.5px;
-    font-weight: 600;
-}
-
-.sttm-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.sttm-field label {
-    font-size: 12px;
-    color: var(--sttm-text-muted);
-    font-weight: 500;
-}
-
-.sttm-row {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    flex-wrap: wrap;
-}
-
-.sttm-help {
-    font-size: 11.5px;
-    color: var(--sttm-text-muted);
-    line-height: 1.45;
-}
-
-.sttm-sync-status {
-    font-size: 12px;
-    padding: 9px 12px;
-    border-radius: 12px;
-    background: var(--sttm-surface-2);
-    min-height: 18px;
-    word-break: break-word;
-}
-
-.sttm-palette-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-}
-
-.sttm-palette-item {
-    font-family: inherit;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 12px;
-    border-radius: 999px;
-    border: 1px solid var(--sttm-border);
-    background: var(--sttm-surface-2);
-    color: var(--sttm-text);
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-}
-
-.sttm-palette-item.active {
-    border-color: var(--sttm-accent);
-    background: var(--sttm-accent-soft);
-}
-
-.sttm-palette-dot {
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    border: 1.5px solid rgba(128, 128, 128, 0.28);
-}
-
-.sttm-cat-list {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    max-height: 220px;
-    overflow-y: auto;
-}
-
-.sttm-cat-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 7px 12px;
-    border-radius: 999px;
-    background: var(--sttm-surface-2);
-    font-size: 12.5px;
-}
-
-input[type="range"] {
-    accent-color: var(--sttm-accent);
-}
-
-@media (max-width: 640px) {
-    .sttm-header {
-        padding: 12px 14px 8px;
-    }
-    .sttm-action-strip {
-        padding: 0 14px 9px;
-    }
-    .sttm-toolbar {
-        padding: 0 14px 10px;
-    }
-    .sttm-body {
-        padding: 12px 12px 24px;
-    }
-    .sttm-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-    }
-    .sttm-preview {
-        height: 88px;
-    }
-}
-`;
-
-let shadowRoot = null;
-let hostEl = null;
+let dialogEl = null;
 let cachedThemes = [];
 let activeCategory = 'all';
 let activeTag = '';
@@ -852,11 +125,10 @@ let sortMode = 'fav_first';
 let editingThemeName = null;
 let previousThemeName = '';
 let batchMode = false;
-let prevBodyOverflow = '';
 const selectedThemes = new Set();
 
 function $(id) {
-    return shadowRoot ? shadowRoot.getElementById(id) : null;
+    return document.getElementById(id);
 }
 
 function getContextSafe() {
@@ -953,27 +225,10 @@ function base64ToUtf8(b64) {
     return new TextDecoder().decode(bytes);
 }
 
-/* ---------- 全屏视口同步与极简主题色 ---------- */
-
-function syncHostViewport() {
-    if (!hostEl) return;
-    const vv = window.visualViewport;
-    if (vv) {
-        hostEl.style.setProperty('top', `${Math.max(0, Math.round(vv.offsetTop))}px`, 'important');
-        hostEl.style.setProperty('left', `${Math.max(0, Math.round(vv.offsetLeft))}px`, 'important');
-        hostEl.style.setProperty('width', `${Math.round(vv.width)}px`, 'important');
-        hostEl.style.setProperty('height', `${Math.round(vv.height)}px`, 'important');
-    } else {
-        hostEl.style.setProperty('top', '0px', 'important');
-        hostEl.style.setProperty('left', '0px', 'important');
-        hostEl.style.setProperty('width', '100vw', 'important');
-        hostEl.style.setProperty('height', `${window.innerHeight}px`, 'important');
-    }
-}
+/* ---------- 极简主题色应用 ---------- */
 
 function applyUiAppearance() {
-    const overlay = $('sttm-overlay');
-    if (!overlay) return;
+    if (!dialogEl) return;
     const { ui } = getSettings();
 
     const p = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
@@ -982,25 +237,23 @@ function applyUiAppearance() {
     const accentText = ui.customAccent ? getContrastText(ui.customAccent) : p.accentText;
     const soft = ui.customAccent ? hexToRgba(ui.customAccent, 0.14) : p.soft;
 
-    overlay.style.setProperty('--sttm-accent', accent);
-    overlay.style.setProperty('--sttm-accent-hover', hover);
-    overlay.style.setProperty('--sttm-accent-text', accentText);
-    overlay.style.setProperty('--sttm-accent-soft', soft);
-    overlay.style.setProperty('--sttm-surface', p.surface);
-    overlay.style.setProperty('--sttm-surface-2', p.surface2);
-    overlay.style.setProperty('--sttm-input-bg', p.inputBg);
-    overlay.style.setProperty('--sttm-text', p.text);
-    overlay.style.setProperty('--sttm-text-muted', p.muted);
-    overlay.style.setProperty('--sttm-border', p.border);
-    overlay.style.setProperty('--sttm-shadow', p.shadow);
-    overlay.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
+    dialogEl.style.setProperty('--sttm-accent', accent);
+    dialogEl.style.setProperty('--sttm-accent-hover', hover);
+    dialogEl.style.setProperty('--sttm-accent-text', accentText);
+    dialogEl.style.setProperty('--sttm-accent-soft', soft);
+    dialogEl.style.setProperty('--sttm-surface', p.surface);
+    dialogEl.style.setProperty('--sttm-surface-2', p.surface2);
+    dialogEl.style.setProperty('--sttm-input-bg', p.inputBg);
+    dialogEl.style.setProperty('--sttm-text', p.text);
+    dialogEl.style.setProperty('--sttm-text-muted', p.muted);
+    dialogEl.style.setProperty('--sttm-border', p.border);
+    dialogEl.style.setProperty('--sttm-shadow', p.shadow);
+    dialogEl.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
 
     const grid = $('sttm-grid');
     if (grid) grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
     const viewBtn = $('sttm-btn-view');
     if (viewBtn) viewBtn.textContent = ui.viewMode === 'list' ? '卡片视图' : '列表视图';
-
-    syncHostViewport();
 }
 
 /* ---------- 酒馆主题读写 ---------- */
@@ -1734,199 +987,195 @@ async function restoreFromGitHub() {
     }
 }
 
-/* ---------- Shadow DOM 全屏挂载与事件绑定 ---------- */
+/* ---------- 构建原生全屏 <dialog> ---------- */
 
 function buildModalDom() {
-    if (hostEl && shadowRoot) return;
+    if (dialogEl && document.body.contains(dialogEl)) return;
 
     document.getElementById('sttm-overlay')?.remove();
     document.getElementById('sttm-host')?.remove();
+    document.getElementById('sttm-dialog')?.remove();
 
-    hostEl = document.createElement('div');
-    hostEl.id = 'sttm-host';
-    hostEl.style.cssText = 'all: initial !important; position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100dvh !important; z-index: 2147483640 !important; pointer-events: none !important; display: none !important;';
-    document.documentElement.appendChild(hostEl);
-
-    shadowRoot = hostEl.attachShadow({ mode: 'open' });
-    shadowRoot.innerHTML = `
-        <style>${SHADOW_CSS}</style>
-        <div id="sttm-overlay" class="sttm-overlay sttm-hidden" role="dialog" aria-modal="true" aria-label="酒馆美化管理器">
-            <div class="sttm-header">
-                <div class="sttm-title-group">
-                    <h2 class="sttm-title">美化管理</h2>
-                    <span class="sttm-ver">${VERSION_LABEL}</span>
-                    <span id="sttm-count-badge" class="sttm-count-badge">0</span>
-                </div>
-                <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
+    dialogEl = document.createElement('dialog');
+    dialogEl.id = 'sttm-dialog';
+    dialogEl.innerHTML = `
+        <div class="sttm-header">
+            <div class="sttm-title-group">
+                <h2 class="sttm-title">美化管理</h2>
+                <span class="sttm-ver">${VERSION_LABEL}</span>
+                <span id="sttm-count-badge" class="sttm-count-badge">0</span>
             </div>
+            <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
+        </div>
 
-            <div class="sttm-action-strip">
-                <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm" style="display:none;">撤回上个主题</button>
-                <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
-                <input type="file" id="sttm-file-import" accept=".json,application/json" multiple style="display:none;" />
-                <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色主题</button>
-                <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
-                <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表视图</button>
-                <button type="button" id="sttm-btn-sync" class="sttm-btn sttm-btn-sm">GitHub 备份</button>
-                <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新</button>
+        <div class="sttm-action-strip">
+            <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm" style="display:none;">撤回上个主题</button>
+            <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
+            <input type="file" id="sttm-file-import" accept=".json,application/json" multiple style="display:none;" />
+            <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色主题</button>
+            <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
+            <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表视图</button>
+            <button type="button" id="sttm-btn-sync" class="sttm-btn sttm-btn-sm">GitHub 备份</button>
+            <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新</button>
+        </div>
+
+        <div class="sttm-toolbar">
+            <div class="sttm-search-row">
+                <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
+                <select id="sttm-sort" class="sttm-select" title="排序">
+                    <option value="fav_first">收藏优先</option>
+                    <option value="name_asc">名称 A → Z</option>
+                    <option value="name_desc">名称 Z → A</option>
+                </select>
             </div>
+            <div id="sttm-cat-bar" class="sttm-filter-row"></div>
+            <div id="sttm-tag-bar" class="sttm-filter-row"></div>
+        </div>
 
-            <div class="sttm-toolbar">
-                <div class="sttm-search-row">
-                    <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
-                    <select id="sttm-sort" class="sttm-select" title="排序">
-                        <option value="fav_first">收藏优先</option>
-                        <option value="name_asc">名称 A → Z</option>
-                        <option value="name_desc">名称 Z → A</option>
-                    </select>
-                </div>
-                <div id="sttm-cat-bar" class="sttm-filter-row"></div>
-                <div id="sttm-tag-bar" class="sttm-filter-row"></div>
+        <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden">
+            <span id="sttm-batch-info">已选 0 个</span>
+            <div class="sttm-row">
+                <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
+                <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
+                <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
+                <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
+                <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
             </div>
+        </div>
 
-            <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden">
-                <span id="sttm-batch-info">已选 0 个</span>
+        <div class="sttm-body">
+            <div id="sttm-grid" class="sttm-grid"></div>
+        </div>
+
+        <!-- 分类管理 -->
+        <div id="sttm-cat-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+            <div class="sttm-submodal">
+                <h3>管理分类</h3>
                 <div class="sttm-row">
-                    <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
-                    <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
-                    <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
-                    <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
-                    <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
+                    <input type="text" id="sttm-new-cat-input" class="sttm-input" style="flex:1;" placeholder="输入新分类名称（如：古风、极简）" />
+                    <button type="button" id="sttm-btn-add-cat" class="sttm-btn sttm-btn-primary">添加</button>
+                </div>
+                <div id="sttm-cat-list" class="sttm-cat-list"></div>
+                <div class="sttm-row" style="justify-content:flex-end;">
+                    <button type="button" id="sttm-cat-close" class="sttm-btn">完成</button>
                 </div>
             </div>
+        </div>
 
-            <div class="sttm-body">
-                <div id="sttm-grid" class="sttm-grid"></div>
-            </div>
-
-            <!-- 分类管理 -->
-            <div id="sttm-cat-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                <div class="sttm-submodal">
-                    <h3>管理分类</h3>
+        <!-- 编辑单个主题 -->
+        <div id="sttm-edit-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+            <div class="sttm-submodal">
+                <h3 id="sttm-edit-title">编辑美化</h3>
+                <div class="sttm-field">
+                    <label>所属分类</label>
+                    <select id="sttm-edit-category" class="sttm-select"></select>
+                </div>
+                <div class="sttm-field">
+                    <label>标签（逗号分隔）</label>
+                    <input type="text" id="sttm-edit-tags" class="sttm-input" placeholder="例如：深色, 阅读向, 手机适配" />
+                    <div class="sttm-row" id="sttm-preset-tags"></div>
+                </div>
+                <div class="sttm-field">
+                    <label>备注</label>
+                    <textarea id="sttm-edit-note" class="sttm-textarea" rows="2" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
+                </div>
+                <div class="sttm-field">
+                    <label>预览图（链接或上传本地截图自动压缩）</label>
                     <div class="sttm-row">
-                        <input type="text" id="sttm-new-cat-input" class="sttm-input" style="flex:1;" placeholder="输入新分类名称（如：古风、极简）" />
-                        <button type="button" id="sttm-btn-add-cat" class="sttm-btn sttm-btn-primary">添加</button>
-                    </div>
-                    <div id="sttm-cat-list" class="sttm-cat-list"></div>
-                    <div class="sttm-row" style="justify-content:flex-end;">
-                        <button type="button" id="sttm-cat-close" class="sttm-btn">完成</button>
+                        <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="留空则使用自动配色预览" />
+                        <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm">选图</button>
+                        <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">清空</button>
+                        <input type="file" id="sttm-file-img" accept="image/*" style="display:none;" />
                     </div>
                 </div>
-            </div>
-
-            <!-- 编辑单个主题 -->
-            <div id="sttm-edit-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                <div class="sttm-submodal">
-                    <h3 id="sttm-edit-title">编辑美化</h3>
-                    <div class="sttm-field">
-                        <label>所属分类</label>
-                        <select id="sttm-edit-category" class="sttm-select"></select>
-                    </div>
-                    <div class="sttm-field">
-                        <label>标签（逗号分隔）</label>
-                        <input type="text" id="sttm-edit-tags" class="sttm-input" placeholder="例如：深色, 阅读向, 手机适配" />
-                        <div class="sttm-row" id="sttm-preset-tags"></div>
-                    </div>
-                    <div class="sttm-field">
-                        <label>备注</label>
-                        <textarea id="sttm-edit-note" class="sttm-textarea" rows="2" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
-                    </div>
-                    <div class="sttm-field">
-                        <label>预览图（链接或上传本地截图自动压缩）</label>
-                        <div class="sttm-row">
-                            <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="留空则使用自动配色预览" />
-                            <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm">选图</button>
-                            <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">清空</button>
-                            <input type="file" id="sttm-file-img" accept="image/*" style="display:none;" />
-                        </div>
-                    </div>
-                    <div class="sttm-field">
-                        <label>Custom CSS 预览</label>
-                        <textarea id="sttm-edit-css" class="sttm-textarea" rows="3" readonly placeholder="该主题不含 Custom CSS"></textarea>
-                        <div class="sttm-row">
-                            <button type="button" id="sttm-btn-copy-css" class="sttm-btn sttm-btn-sm">复制 CSS</button>
-                            <button type="button" id="sttm-btn-dup-theme" class="sttm-btn sttm-btn-sm">另存为副本</button>
-                        </div>
-                    </div>
-                    <div class="sttm-row" style="justify-content:flex-end;">
-                        <button type="button" id="sttm-edit-cancel" class="sttm-btn">取消</button>
-                        <button type="button" id="sttm-edit-save" class="sttm-btn sttm-btn-primary">保存</button>
+                <div class="sttm-field">
+                    <label>Custom CSS 预览</label>
+                    <textarea id="sttm-edit-css" class="sttm-textarea" rows="3" readonly placeholder="该主题不含 Custom CSS"></textarea>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-copy-css" class="sttm-btn sttm-btn-sm">复制 CSS</button>
+                        <button type="button" id="sttm-btn-dup-theme" class="sttm-btn sttm-btn-sm">另存为副本</button>
                     </div>
                 </div>
-            </div>
-
-            <!-- 配色主题 -->
-            <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                <div class="sttm-submodal">
-                    <h3>配色主题</h3>
-                    <div class="sttm-field">
-                        <label>简约纯色方案</label>
-                        <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
-                    </div>
-                    <div class="sttm-field">
-                        <label>自定义强调色（可选）</label>
-                        <div class="sttm-row">
-                            <input type="color" id="sttm-custom-color" style="width:36px; height:36px; border:none; border-radius:50%; background:none; cursor:pointer;" />
-                            <span class="sttm-help">点色块微调按钮主色</span>
-                        </div>
-                    </div>
-                    <div class="sttm-field">
-                        <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
-                        <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
-                        <div class="sttm-help">如遇异形屏/状态栏贴顶，向右微调即可下移标题栏。</div>
-                    </div>
-                    <div class="sttm-row" style="justify-content:flex-end;">
-                        <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
-                    </div>
+                <div class="sttm-row" style="justify-content:flex-end;">
+                    <button type="button" id="sttm-edit-cancel" class="sttm-btn">取消</button>
+                    <button type="button" id="sttm-edit-save" class="sttm-btn sttm-btn-primary">保存</button>
                 </div>
             </div>
+        </div>
 
-            <!-- GitHub 备份同步 -->
-            <div id="sttm-sync-backdrop" class="sttm-submodal-backdrop sttm-hidden">
-                <div class="sttm-submodal">
-                    <h3>GitHub 备份与同步</h3>
-                    <div class="sttm-help">
-                        将美化 JSON、分类、标签、收藏、备注与配色备份到你的 GitHub 私有仓库；Token 仅存本地浏览器。
-                    </div>
-                    <div class="sttm-field">
-                        <label>备份仓库（用户名/仓库名）</label>
-                        <input type="text" id="sttm-gh-repo" class="sttm-input" placeholder="例如：yourname/my-st-themes-backup" />
-                    </div>
+        <!-- 配色主题 -->
+        <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+            <div class="sttm-submodal">
+                <h3>配色主题</h3>
+                <div class="sttm-field">
+                    <label>简约纯色方案</label>
+                    <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
+                </div>
+                <div class="sttm-field">
+                    <label>自定义强调色（可选）</label>
                     <div class="sttm-row">
-                        <div class="sttm-field" style="flex:1;">
-                            <label>分支名</label>
-                            <input type="text" id="sttm-gh-branch" class="sttm-input" placeholder="main" />
-                        </div>
-                        <div class="sttm-field" style="flex:1;">
-                            <label>备份文件名</label>
-                            <input type="text" id="sttm-gh-path" class="sttm-input" placeholder="st-theme-backup.json" />
-                        </div>
+                        <input type="color" id="sttm-custom-color" style="width:36px; height:36px; border:none; border-radius:50%; background:none; cursor:pointer;" />
+                        <span class="sttm-help">点色块微调按钮主色</span>
                     </div>
-                    <div class="sttm-field">
-                        <label>GitHub Token（Contents 读写权限）</label>
-                        <input type="password" id="sttm-gh-token" class="sttm-input" placeholder="github_pat_..." />
+                </div>
+                <div class="sttm-field">
+                    <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
+                    <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
+                    <div class="sttm-help">如遇挖孔屏状态栏贴顶，向右微调即可下移标题栏。</div>
+                </div>
+                <div class="sttm-row" style="justify-content:flex-end;">
+                    <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- GitHub 备份同步 -->
+        <div id="sttm-sync-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+            <div class="sttm-submodal">
+                <h3>GitHub 备份与同步</h3>
+                <div class="sttm-help">
+                    将美化 JSON、分类、标签、收藏、备注与配色备份到你的 GitHub 私有仓库；Token 仅存本地浏览器。
+                </div>
+                <div class="sttm-field">
+                    <label>备份仓库（用户名/仓库名）</label>
+                    <input type="text" id="sttm-gh-repo" class="sttm-input" placeholder="例如：yourname/my-st-themes-backup" />
+                </div>
+                <div class="sttm-row">
+                    <div class="sttm-field" style="flex:1;">
+                        <label>分支名</label>
+                        <input type="text" id="sttm-gh-branch" class="sttm-input" placeholder="main" />
                     </div>
-                    <label class="sttm-row" style="font-size:12px; cursor:pointer;">
-                        <input type="checkbox" id="sttm-gh-overwrite" />
-                        <span>恢复时覆盖本地同名主题</span>
-                    </label>
-                    <div class="sttm-row">
-                        <button type="button" id="sttm-btn-gh-backup" class="sttm-btn sttm-btn-primary" style="flex:1;">备份到 GitHub</button>
-                        <button type="button" id="sttm-btn-gh-restore" class="sttm-btn" style="flex:1;">从 GitHub 恢复</button>
+                    <div class="sttm-field" style="flex:1;">
+                        <label>备份文件名</label>
+                        <input type="text" id="sttm-gh-path" class="sttm-input" placeholder="st-theme-backup.json" />
                     </div>
-                    <div class="sttm-row">
-                        <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">本地导出备份</button>
-                        <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">本地恢复备份</button>
-                        <input type="file" id="sttm-file-local-restore" accept=".json,application/json" style="display:none;" />
-                    </div>
-                    <div id="sttm-sync-status" class="sttm-sync-status"></div>
-                    <div class="sttm-row" style="justify-content:flex-end;">
-                        <button type="button" id="sttm-sync-close" class="sttm-btn">关闭</button>
-                    </div>
+                </div>
+                <div class="sttm-field">
+                    <label>GitHub Token（Contents 读写权限）</label>
+                    <input type="password" id="sttm-gh-token" class="sttm-input" placeholder="github_pat_..." />
+                </div>
+                <label class="sttm-row" style="font-size:12px; cursor:pointer;">
+                    <input type="checkbox" id="sttm-gh-overwrite" />
+                    <span>恢复时覆盖本地同名主题</span>
+                </label>
+                <div class="sttm-row">
+                    <button type="button" id="sttm-btn-gh-backup" class="sttm-btn sttm-btn-primary" style="flex:1;">备份到 GitHub</button>
+                    <button type="button" id="sttm-btn-gh-restore" class="sttm-btn" style="flex:1;">从 GitHub 恢复</button>
+                </div>
+                <div class="sttm-row">
+                    <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">本地导出备份</button>
+                    <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">本地恢复备份</button>
+                    <input type="file" id="sttm-file-local-restore" accept=".json,application/json" style="display:none;" />
+                </div>
+                <div id="sttm-sync-status" class="sttm-sync-status"></div>
+                <div class="sttm-row" style="justify-content:flex-end;">
+                    <button type="button" id="sttm-sync-close" class="sttm-btn">关闭</button>
                 </div>
             </div>
         </div>
     `;
+
+    document.body.appendChild(dialogEl);
 
     const presetContainer = $('sttm-preset-tags');
     PRESET_TAGS.forEach(tag => {
@@ -1946,6 +1195,11 @@ function buildModalDom() {
     });
 
     $('sttm-btn-close').addEventListener('click', closeManager);
+    dialogEl.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        closeManager();
+    });
+
     $('sttm-btn-undo').addEventListener('click', () => {
         if (previousThemeName) applyThemeByName(previousThemeName, true);
     });
@@ -2149,12 +1403,6 @@ function buildModalDom() {
         }
         e.target.value = '';
     });
-
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', syncHostViewport);
-        window.visualViewport.addEventListener('scroll', syncHostViewport);
-    }
-    window.addEventListener('resize', syncHostViewport);
 }
 
 async function refreshAll() {
@@ -2166,22 +1414,21 @@ async function refreshAll() {
 async function openManager() {
     buildModalDom();
     applyUiAppearance();
-    prevBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    hostEl.style.setProperty('display', 'block', 'important');
-    hostEl.style.setProperty('pointer-events', 'auto', 'important');
-    $('sttm-overlay').classList.remove('sttm-hidden');
-    syncHostViewport();
+    if (!dialogEl.open) {
+        if (typeof dialogEl.showModal === 'function') {
+            dialogEl.showModal();
+        } else {
+            dialogEl.setAttribute('open', '');
+        }
+    }
     await refreshAll();
 }
 
 function closeManager() {
-    $('sttm-overlay')?.classList.add('sttm-hidden');
-    if (hostEl) {
-        hostEl.style.setProperty('display', 'none', 'important');
-        hostEl.style.setProperty('pointer-events', 'none', 'important');
+    if (dialogEl && dialogEl.open) {
+        if (typeof dialogEl.close === 'function') dialogEl.close();
+        else dialogEl.removeAttribute('open');
     }
-    document.body.style.overflow = prevBodyOverflow || '';
     closeEditSubmodal();
     closeSyncSubmodal();
     closeCategorySubmodal();
@@ -2201,7 +1448,7 @@ function mountEntryPoints() {
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 10px;">
-                    全屏极简管理本地美化 JSON，支持分类、标签、配色预览、白黑/粉白等极简配色与 GitHub 备份。
+                    原生顶层全屏管理本地美化 JSON，支持分类、标签、配色预览、白黑/粉白等极简配色与 GitHub 备份。
                 </p>
                 <div style="display:flex; gap:8px;">
                     <button type="button" id="sttm-open-from-settings" class="menu_button">打开美化管理器</button>
@@ -2243,10 +1490,7 @@ function initExtension() {
     const { eventSource, event_types } = ctx;
     if (eventSource && event_types?.THEME_UPDATED) {
         eventSource.on(event_types.THEME_UPDATED, () => {
-            const overlay = $('sttm-overlay');
-            if (overlay && !overlay.classList.contains('sttm-hidden')) {
-                renderGrid();
-            }
+            if (dialogEl && dialogEl.open) renderGrid();
         });
     }
 }
