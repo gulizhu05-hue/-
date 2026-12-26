@@ -11,15 +11,15 @@ const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '�
 
 const THEME_PRESETS = {
     mono_light: {
-        label: '极简白黑',
+        label: '护眼白',
         dot: '#2b2b2f',
         accent: '#2b2b2f',
         hover: '#3f3f46',
         accentText: '#ffffff',
         soft: 'rgba(43, 43, 47, 0.08)',
-        surface: '#ffffff',
-        surface2: '#f6f6f7',
-        inputBg: '#f1f2f4',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#242427',
         muted: '#787880',
         border: 'rgba(36, 36, 39, 0.10)',
@@ -32,9 +32,9 @@ const THEME_PRESETS = {
         hover: '#69846a',
         accentText: '#ffffff',
         soft: 'rgba(122, 149, 123, 0.13)',
-        surface: '#f9fbf8',
-        surface2: '#eef4ed',
-        inputBg: '#e7efe6',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#2f3b31',
         muted: '#7a8b7d',
         border: 'rgba(122, 149, 123, 0.18)',
@@ -47,9 +47,9 @@ const THEME_PRESETS = {
         hover: '#c68192',
         accentText: '#ffffff',
         soft: 'rgba(212, 146, 162, 0.14)',
-        surface: '#fffbfc',
-        surface2: '#fcf3f5',
-        inputBg: '#f8ecef',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#46373c',
         muted: '#998289',
         border: 'rgba(212, 146, 162, 0.20)',
@@ -62,9 +62,9 @@ const THEME_PRESETS = {
         hover: '#84769a',
         accentText: '#ffffff',
         soft: 'rgba(150, 137, 171, 0.14)',
-        surface: '#fbfafd',
-        surface2: '#f3eff8',
-        inputBg: '#ece7f4',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#3b3646',
         muted: '#878096',
         border: 'rgba(150, 137, 171, 0.19)',
@@ -77,9 +77,9 @@ const THEME_PRESETS = {
         hover: '#b57e70',
         accentText: '#ffffff',
         soft: 'rgba(197, 143, 129, 0.14)',
-        surface: '#fdfaf7',
-        surface2: '#f7efe9',
-        inputBg: '#f2e8e0',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#433531',
         muted: '#96837d',
         border: 'rgba(197, 143, 129, 0.19)',
@@ -92,9 +92,9 @@ const THEME_PRESETS = {
         hover: '#928858',
         accentText: '#ffffff',
         soft: 'rgba(164, 154, 104, 0.14)',
-        surface: '#fcfcf7',
-        surface2: '#f5f3e8',
-        inputBg: '#efece0',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#3c3a2d',
         muted: '#8c8875',
         border: 'rgba(164, 154, 104, 0.19)',
@@ -107,9 +107,9 @@ const THEME_PRESETS = {
         hover: '#668098',
         accentText: '#ffffff',
         soft: 'rgba(120, 146, 170, 0.14)',
-        surface: '#f8fbfd',
-        surface2: '#edf3f8',
-        inputBg: '#e6eef5',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#2c3742',
         muted: '#778796',
         border: 'rgba(120, 146, 170, 0.18)',
@@ -122,9 +122,9 @@ const THEME_PRESETS = {
         hover: '#608c84',
         accentText: '#ffffff',
         soft: 'rgba(113, 158, 150, 0.14)',
-        surface: '#f6fbfa',
-        surface2: '#eaf5f3',
-        inputBg: '#e2efec',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#2a3a38',
         muted: '#748a86',
         border: 'rgba(113, 158, 150, 0.18)',
@@ -137,9 +137,9 @@ const THEME_PRESETS = {
         hover: '#6b7aa1',
         accentText: '#ffffff',
         soft: 'rgba(125, 140, 179, 0.14)',
-        surface: '#f8f9fd',
-        surface2: '#edf0f9',
-        inputBg: '#e6eaf5',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#2f3444',
         muted: '#7a8096',
         border: 'rgba(125, 140, 179, 0.19)',
@@ -152,9 +152,9 @@ const THEME_PRESETS = {
         hover: '#ae8863',
         accentText: '#ffffff',
         soft: 'rgba(192, 154, 117, 0.14)',
-        surface: '#fdfaf5',
-        surface2: '#f7f0e4',
-        inputBg: '#f1e8da',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#42372c',
         muted: '#948576',
         border: 'rgba(192, 154, 117, 0.19)',
@@ -167,9 +167,9 @@ const THEME_PRESETS = {
         hover: '#9b7386',
         accentText: '#ffffff',
         soft: 'rgba(173, 133, 152, 0.14)',
-        surface: '#fcf8fa',
-        surface2: '#f5ecf1',
-        inputBg: '#efe4ea',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#42343b',
         muted: '#947f89',
         border: 'rgba(173, 133, 152, 0.19)',
@@ -182,9 +182,9 @@ const THEME_PRESETS = {
         hover: '#788c60',
         accentText: '#ffffff',
         soft: 'rgba(138, 158, 113, 0.14)',
-        surface: '#fafcf6',
-        surface2: '#eff4e6',
-        inputBg: '#e8eee0',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#343c2c',
         muted: '#808b74',
         border: 'rgba(138, 158, 113, 0.19)',
@@ -197,9 +197,9 @@ const THEME_PRESETS = {
         hover: '#6a8a75',
         accentText: '#ffffff',
         soft: 'rgba(124, 156, 135, 0.14)',
-        surface: '#f8fbf8',
-        surface2: '#edf5ed',
-        inputBg: '#e5efe6',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#2d3b32',
         muted: '#788b7f',
         border: 'rgba(124, 156, 135, 0.18)',
@@ -212,9 +212,9 @@ const THEME_PRESETS = {
         hover: '#7a695b',
         accentText: '#ffffff',
         soft: 'rgba(140, 122, 107, 0.12)',
-        surface: '#faf7f2',
-        surface2: '#f3ede4',
-        inputBg: '#ede5da',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#3c332c',
         muted: '#8d8176',
         border: 'rgba(140, 122, 107, 0.16)',
@@ -227,9 +227,9 @@ const THEME_PRESETS = {
         hover: '#9d7d62',
         accentText: '#ffffff',
         soft: 'rgba(176, 143, 115, 0.14)',
-        surface: '#fcf9f4',
-        surface2: '#f4ece2',
-        inputBg: '#eee4d7',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#42352b',
         muted: '#938172',
         border: 'rgba(176, 143, 115, 0.19)',
@@ -242,9 +242,9 @@ const THEME_PRESETS = {
         hover: '#645146',
         accentText: '#ffffff',
         soft: 'rgba(118, 97, 85, 0.13)',
-        surface: '#f8f6f4',
-        surface2: '#efeae5',
-        inputBg: '#e8e2dc',
+        surface: '#f6f5f0',
+        surface2: '#eeece5',
+        inputBg: '#e8e5dd',
         text: '#332924',
         muted: '#82746c',
         border: 'rgba(118, 97, 85, 0.17)',
@@ -283,7 +283,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     categories: ['日间浅色', '夜间深色', '阅读向', '特效/状态栏'],
     meta: {},
     ui: {
-        themeKey: 'matcha_milk',
+        themeKey: 'mono_light',
         customAccent: '',
         extraTopPx: 0,
         viewMode: 'grid',
@@ -581,6 +581,11 @@ function updateFloatingPill() {
     const activeName = getActiveThemeName() || '未选择美化';
     if (textEl) textEl.textContent = activeName;
     floatingPillEl.title = `当前美化：${activeName}（点击打开抹茶美化管理，可拖动位置）`;
+    const bannerName = $('sttm-current-name');
+    if (bannerName) {
+        bannerName.textContent = activeName;
+        bannerName.title = activeName;
+    }
     applyPillPosition();
 }
 
@@ -1320,6 +1325,7 @@ function getThemeMeta(themeName) {
     const raw = settings.meta[themeName] || {};
     return {
         favorite: Boolean(raw.favorite),
+        author: typeof raw.author === 'string' ? raw.author : '',
         category: typeof raw.category === 'string' ? raw.category : '',
         tags: Array.isArray(raw.tags) ? raw.tags : [],
         note: typeof raw.note === 'string' ? raw.note : '',
@@ -1399,7 +1405,7 @@ function getFilteredThemes() {
         if (activeTag && !meta.tags.includes(activeTag)) return false;
 
         if (q) {
-            const haystack = [theme.name, meta.category, meta.note, ...meta.tags].join(' ').toLowerCase();
+            const haystack = [theme.name, meta.author, meta.category, meta.note, ...meta.tags].join(' ').toLowerCase();
             if (!haystack.includes(q)) return false;
         }
         return true;
@@ -1475,6 +1481,7 @@ function buildCardHtml(theme, activeName) {
                     <div class="sttm-card-name" title="${escapeHtml(theme.name)}">${escapeHtml(theme.name)}</div>
                     ${meta.category ? `<span class="sttm-cat-badge">${escapeHtml(meta.category)}</span>` : ''}
                 </div>
+                ${meta.author ? `<div class="sttm-card-author" title="作者：${escapeHtml(meta.author)}">作者：${escapeHtml(meta.author)}</div>` : ''}
                 ${tagsHtml ? `<div class="sttm-card-tags">${tagsHtml}</div>` : ''}
                 <div class="sttm-card-note" title="${escapeHtml(meta.note)}">${escapeHtml(meta.note || '暂无备注')}</div>
                 <div class="sttm-card-actions">
@@ -1763,6 +1770,7 @@ function openEditSubmodal(themeName) {
         settings.categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     catSelect.value = meta.category || '';
 
+    $('sttm-edit-author').value = meta.author;
     $('sttm-edit-tags').value = meta.tags.join(', ');
     $('sttm-edit-note').value = meta.note;
     $('sttm-edit-preview').value = meta.preview;
@@ -1899,6 +1907,17 @@ function buildModalDom() {
 
         <!-- 分区一：美化 -->
         <div id="sttm-pane-themes" class="sttm-pane">
+            <div id="sttm-current-banner" class="sttm-current-banner">
+                <div class="sttm-current-info">
+                    <span class="sttm-current-dot"></span>
+                    <span class="sttm-current-label">当前使用：</span>
+                    <span id="sttm-current-name" class="sttm-current-name">未选择美化</span>
+                </div>
+                <div class="sttm-row">
+                    <button type="button" id="sttm-btn-locate-current" class="sttm-btn sttm-btn-sm">定位</button>
+                    <button type="button" id="sttm-btn-edit-current" class="sttm-btn sttm-btn-sm">编辑</button>
+                </div>
+            </div>
             <div class="sttm-action-strip">
                 <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON / ZIP</button>
                 <input type="file" id="sttm-file-import-single" class="sttm-hidden" hidden accept=".json,application/json" />
@@ -1911,7 +1930,7 @@ function buildModalDom() {
             <div class="sttm-toolbar">
                 <div class="sttm-search-row">
                     <div class="sttm-search-wrap">
-                        <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
+                        <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、作者、分类、标签或备注..." />
                         <button type="button" id="sttm-search-clear" class="sttm-search-clear sttm-hidden" hidden title="清空搜索">✕</button>
                     </div>
                     <select id="sttm-sort" class="sttm-select" title="排序">
@@ -1958,7 +1977,7 @@ function buildModalDom() {
 
                 <div class="sttm-setting-card">
                     <div class="sttm-setting-card-title">界面配色</div>
-                    <div class="sttm-help">多种低饱和淡色与自然食物系配色，柔和舒适不刺眼。</div>
+                    <div class="sttm-help">全系列采用护眼白底色搭配低饱和淡色强调色，柔和舒适不刺眼。</div>
                     <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
                     <div class="sttm-row" style="margin-top:4px;">
                         <input type="color" id="sttm-custom-color" style="width:34px; height:34px; border:none; border-radius:50%; background:none; cursor:pointer;" />
@@ -2078,6 +2097,10 @@ function buildModalDom() {
                     <input type="text" id="sttm-edit-preview" class="sttm-input" placeholder="也可粘贴在线图片链接（留空则用本地截图或自动预览）" />
                 </div>
                 <div class="sttm-field">
+                    <label>作者</label>
+                    <input type="text" id="sttm-edit-author" class="sttm-input" placeholder="填写美化作者，支持直接搜索作者名" />
+                </div>
+                <div class="sttm-field">
                     <label>所属分类</label>
                     <select id="sttm-edit-category" class="sttm-select"></select>
                 </div>
@@ -2143,6 +2166,24 @@ function buildModalDom() {
     // 分区切换
     $('sttm-tab-themes').addEventListener('click', () => switchTab('themes'));
     $('sttm-tab-settings').addEventListener('click', () => switchTab('settings'));
+
+    // 当前使用美化栏：快速定位 / 直接编辑
+    $('sttm-btn-locate-current').addEventListener('click', () => {
+        const cur = getActiveThemeName();
+        if (!cur) return notify('当前未检测到正在使用的美化', 'info');
+        activeCategory = 'all';
+        activeTag = '';
+        searchQuery = cur;
+        $('sttm-search').value = cur;
+        setHidden($('sttm-search-clear'), false);
+        renderFilterBars();
+        renderGrid(true);
+    });
+    $('sttm-btn-edit-current').addEventListener('click', () => {
+        const cur = getActiveThemeName();
+        if (!cur) return notify('当前未检测到正在使用的美化', 'info');
+        openEditSubmodal(cur);
+    });
 
     // 检查更新与执行更新
     $('sttm-btn-check-update').addEventListener('click', checkSelfExtensionUpdate);
@@ -2413,6 +2454,7 @@ function buildModalDom() {
     $('sttm-edit-save').addEventListener('click', async () => {
         if (!editingThemeName) return;
         const targetName = editingThemeName;
+        const author = $('sttm-edit-author').value.trim();
         const category = $('sttm-edit-category').value;
         const tags = Array.from(new Set(
             $('sttm-edit-tags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean)
@@ -2426,7 +2468,7 @@ function buildModalDom() {
             await saveLocalCover(targetName, editingPendingCoverDataUrl);
         }
 
-        updateThemeMeta(targetName, { category, tags, note, preview });
+        updateThemeMeta(targetName, { author, category, tags, note, preview });
         closeEditSubmodal();
         syncSettingsControls();
         renderFilterBars();

@@ -11,7 +11,7 @@
 /* 当前正在使用的美化小悬浮窗 */
 #sttm-floating-pill {
     --sttm-accent: #7a957b;
-    --sttm-surface: #f9fbf8;
+    --sttm-surface: #f6f5f0;
     --sttm-text: #2f3b31;
     --sttm-border: rgba(122, 149, 123, 0.24);
 
@@ -25,7 +25,7 @@
     max-width: 190px !important;
     padding: 6px 11px !important;
     border-radius: 999px !important;
-    background: var(--sttm-surface, #ffffff) !important;
+    background: var(--sttm-surface, #f6f5f0) !important;
     color: var(--sttm-text, #242427) !important;
     border: 1px solid var(--sttm-border, rgba(36, 36, 39, 0.14)) !important;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14) !important;
@@ -74,9 +74,9 @@ dialog#sttm-dialog {
     --sttm-accent-hover: #3f3f46;
     --sttm-accent-text: #ffffff;
     --sttm-accent-soft: rgba(43, 43, 47, 0.08);
-    --sttm-surface: #ffffff;
-    --sttm-surface-2: #f6f6f7;
-    --sttm-input-bg: #f1f2f4;
+    --sttm-surface: #f6f5f0;
+    --sttm-surface-2: #eeece5;
+    --sttm-input-bg: #e8e5dd;
     --sttm-text: #242427;
     --sttm-text-muted: #787880;
     --sttm-border: rgba(36, 36, 39, 0.10);
@@ -107,8 +107,8 @@ dialog#sttm-dialog[open] {
     padding: calc(env(safe-area-inset-top, 0px) + var(--sttm-extra-top, 0px)) 0 env(safe-area-inset-bottom, 0px) 0 !important;
     border: none !important;
     border-radius: 0 !important;
-    background: var(--sttm-surface, #ffffff) !important;
-    background-color: var(--sttm-surface, #ffffff) !important;
+    background: var(--sttm-surface, #f6f5f0) !important;
+    background-color: var(--sttm-surface, #f6f5f0) !important;
     color: var(--sttm-text, #242427) !important;
     display: flex !important;
     flex-direction: column !important;
@@ -122,7 +122,7 @@ dialog#sttm-dialog[open] {
 }
 
 dialog#sttm-dialog::backdrop {
-    background: var(--sttm-surface, #ffffff) !important;
+    background: var(--sttm-surface, #f6f5f0) !important;
     opacity: 1 !important;
 }
 
@@ -1062,6 +1062,58 @@ dialog#sttm-dialog::backdrop {
     #sttm-dialog .sttm-list-view .sttm-card-actions-row .sttm-btn {
         flex: 1 !important;
     }
+}
+
+
+/* 当前正在使用的美化提示条 */
+#sttm-dialog .sttm-current-banner {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin: 0 16px 8px !important;
+    padding: 7px 12px !important;
+    border-radius: 14px !important;
+    background: var(--sttm-accent-soft) !important;
+    border: 1px solid var(--sttm-border) !important;
+    flex-shrink: 0 !important;
+}
+
+#sttm-dialog .sttm-current-info {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+    font-size: 12px !important;
+    color: var(--sttm-text) !important;
+}
+
+#sttm-dialog .sttm-current-dot {
+    width: 7px !important;
+    height: 7px !important;
+    border-radius: 50% !important;
+    background: var(--sttm-accent) !important;
+    flex-shrink: 0 !important;
+}
+
+#sttm-dialog .sttm-current-label {
+    color: var(--sttm-text-muted) !important;
+    flex-shrink: 0 !important;
+}
+
+#sttm-dialog .sttm-current-name {
+    font-weight: 600 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+#sttm-dialog .sttm-card-author {
+    font-size: 10.5px !important;
+    color: var(--sttm-text-muted) !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
 }
 
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
