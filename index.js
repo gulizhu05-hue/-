@@ -1096,6 +1096,7 @@ function applyUiAppearance() {
         dialogEl.style.setProperty('--sttm-accent-soft', soft);
         dialogEl.style.setProperty('--sttm-surface', p.surface);
         dialogEl.style.setProperty('--sttm-surface-2', p.surface2);
+        dialogEl.style.setProperty('--sttm-control-bg', ui.themeKey === 'mono_dark' ? '#2c2c33' : '#ffffff');
         dialogEl.style.setProperty('--sttm-input-bg', p.inputBg);
         dialogEl.style.setProperty('--sttm-text', p.text);
         dialogEl.style.setProperty('--sttm-text-muted', p.muted);
@@ -1467,14 +1468,14 @@ function buildCardHtml(theme, activeName) {
 
     return `
         <div class="sttm-card ${isActive ? 'sttm-active' : ''} ${batchMode && isSelected ? 'sttm-selected' : ''}" data-theme="${escapeHtml(theme.name)}">
+            <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
+                ${meta.favorite ? '★' : '☆'}
+            </button>
             <div class="sttm-preview" data-action="preview" title="${batchMode ? '点击勾选' : '主题预览'}">
                 ${previewHtml}
                 ${batchMode
                     ? `<div class="sttm-batch-check ${isSelected ? 'checked' : ''}">${isSelected ? '✓' : ''}</div>`
                     : (isActive ? '<span class="sttm-badge-active">使用中</span>' : '')}
-                <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
-                    ${meta.favorite ? '★' : '☆'}
-                </button>
             </div>
             <div class="sttm-card-content">
                 <div class="sttm-card-name-row">

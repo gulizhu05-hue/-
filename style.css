@@ -76,6 +76,7 @@ dialog#sttm-dialog {
     --sttm-accent-soft: rgba(43, 43, 47, 0.08);
     --sttm-surface: #f6f5f0;
     --sttm-surface-2: #eeece5;
+    --sttm-control-bg: #ffffff;
     --sttm-input-bg: #e8e5dd;
     --sttm-text: #242427;
     --sttm-text-muted: #787880;
@@ -517,17 +518,20 @@ dialog#sttm-dialog::backdrop {
 
 #sttm-dialog .sttm-fav-btn {
     position: absolute !important;
-    top: 5px !important;
-    right: 5px !important;
-    width: 26px !important;
-    height: 26px !important;
-    min-width: 26px !important;
-    min-height: 26px !important;
+    top: 12px !important;
+    right: 12px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 4 !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    min-height: 28px !important;
     border-radius: 50% !important;
     border: none !important;
     background: rgba(0, 0, 0, 0.42) !important;
-    color: rgba(255, 255, 255, 0.9) !important;
-    font-size: 13px !important;
+    color: rgba(255, 255, 255, 0.92) !important;
+    font-size: 14px !important;
     cursor: pointer !important;
     display: flex !important;
     align-items: center !important;
@@ -1114,6 +1118,95 @@ dialog#sttm-dialog::backdrop {
     overflow: hidden !important;
     text-overflow: ellipsis !important;
     white-space: nowrap !important;
+}
+
+
+/* 列表视图下收藏星标固定在卡片右上角，避免在左侧误触 */
+#sttm-dialog .sttm-list-view .sttm-fav-btn {
+    top: 8px !important;
+    right: 10px !important;
+    left: auto !important;
+    background: var(--sttm-control-bg, #ffffff) !important;
+    color: var(--sttm-text-muted) !important;
+    border: 1px solid var(--sttm-border) !important;
+}
+
+#sttm-dialog .sttm-list-view .sttm-fav-btn.is-fav {
+    color: #e0a938 !important;
+    border-color: rgba(224, 169, 56, 0.35) !important;
+}
+
+#sttm-dialog .sttm-list-view .sttm-card-name-row {
+    padding-right: 34px !important;
+}
+
+/* 功能区选项：未选中纯白底、选中实心深色/强调色，状态一目了然 */
+#sttm-dialog .sttm-setting-card .sttm-btn {
+    background: var(--sttm-control-bg, #ffffff) !important;
+    color: var(--sttm-text) !important;
+    border: 1px solid var(--sttm-border) !important;
+}
+
+#sttm-dialog .sttm-setting-card .sttm-btn.sttm-btn-primary,
+#sttm-dialog .sttm-setting-card .sttm-btn.sttm-btn-active {
+    background: var(--sttm-accent) !important;
+    color: var(--sttm-accent-text) !important;
+    border-color: transparent !important;
+}
+
+#sttm-dialog .sttm-setting-card .sttm-palette-item {
+    background: var(--sttm-control-bg, #ffffff) !important;
+    color: var(--sttm-text) !important;
+    border: 1px solid var(--sttm-border) !important;
+}
+
+#sttm-dialog .sttm-setting-card .sttm-palette-item.active {
+    background: var(--sttm-accent) !important;
+    color: var(--sttm-accent-text) !important;
+    border-color: var(--sttm-accent) !important;
+}
+
+/* 覆盖酒馆全局暗黑勾选框样式：未选中白底、选中深色/强调色+白勾 */
+#sttm-dialog .sttm-check-row input[type="checkbox"] {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    position: relative !important;
+    width: 19px !important;
+    height: 19px !important;
+    min-width: 19px !important;
+    min-height: 19px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 6px !important;
+    border: 1.5px solid rgba(60, 60, 65, 0.30) !important;
+    background: var(--sttm-control-bg, #ffffff) !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: background-color 0.14s ease, border-color 0.14s ease !important;
+    box-shadow: none !important;
+}
+
+#sttm-dialog .sttm-check-row input[type="checkbox"]::before {
+    content: none !important;
+    display: none !important;
+}
+
+#sttm-dialog .sttm-check-row input[type="checkbox"]:checked {
+    background: var(--sttm-accent) !important;
+    border-color: var(--sttm-accent) !important;
+}
+
+#sttm-dialog .sttm-check-row input[type="checkbox"]:checked::after {
+    content: "" !important;
+    display: block !important;
+    width: 5px !important;
+    height: 9px !important;
+    border: solid var(--sttm-accent-text, #ffffff) !important;
+    border-width: 0 2px 2px 0 !important;
+    transform: rotate(45deg) translate(-0.5px, -1px) !important;
 }
 
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
