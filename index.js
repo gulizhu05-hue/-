@@ -1,5 +1,5 @@
 /* 抹茶美化管理 (Matcha Theme Manager) v0.1
- * 新增：浅色/深色自动明暗筛选 + 卡片自定义截图封面（IndexedDB 本地独立存储与显示开关）+ 批量导出/导入 ZIP 压缩包 + 6 套咖啡/奶茶系淡雅配色
+ * 分区：美化 + 功能 | 支持 17 套淡色/食物系配色、当前美化可拖动小悬浮窗、扩展内检查更新并自动刷新、本地封面缓存与 ZIP 批量导入导出
  */
 
 const MODULE_NAME = 'st_theme_manager';
@@ -25,141 +25,6 @@ const THEME_PRESETS = {
         border: 'rgba(36, 36, 39, 0.10)',
         shadow: '0 16px 48px rgba(0, 0, 0, 0.12)',
     },
-    strawberry_milk: {
-        label: '草莓牛奶',
-        dot: '#d99aa9',
-        accent: '#d492a2',
-        hover: '#c68192',
-        accentText: '#ffffff',
-        soft: 'rgba(212, 146, 162, 0.14)',
-        surface: '#fffbfc',
-        surface2: '#fcf3f5',
-        inputBg: '#f8ecef',
-        text: '#46373c',
-        muted: '#998289',
-        border: 'rgba(212, 146, 162, 0.20)',
-        shadow: '0 16px 48px rgba(120, 68, 82, 0.10)',
-    },
-    oat_latte: {
-        label: '燕麦拿铁',
-        dot: '#8e7c6d',
-        accent: '#8c7a6b',
-        hover: '#7a695b',
-        accentText: '#ffffff',
-        soft: 'rgba(140, 122, 107, 0.12)',
-        surface: '#faf7f2',
-        surface2: '#f3ede4',
-        inputBg: '#ede5da',
-        text: '#3c332c',
-        muted: '#8d8176',
-        border: 'rgba(140, 122, 107, 0.16)',
-        shadow: '0 16px 48px rgba(72, 58, 46, 0.10)',
-    },
-    pearl_milk_tea: {
-        label: '珍珠奶茶',
-        dot: '#b5957a',
-        accent: '#b08f73',
-        hover: '#9d7d62',
-        accentText: '#ffffff',
-        soft: 'rgba(176, 143, 115, 0.14)',
-        surface: '#fcf9f4',
-        surface2: '#f4ece2',
-        inputBg: '#eee4d7',
-        text: '#42352b',
-        muted: '#938172',
-        border: 'rgba(176, 143, 115, 0.19)',
-        shadow: '0 16px 48px rgba(86, 62, 42, 0.10)',
-    },
-    iced_americano: {
-        label: '冰美式',
-        dot: '#7a6559',
-        accent: '#766155',
-        hover: '#645146',
-        accentText: '#ffffff',
-        soft: 'rgba(118, 97, 85, 0.13)',
-        surface: '#f8f6f4',
-        surface2: '#efeae5',
-        inputBg: '#e8e2dc',
-        text: '#332924',
-        muted: '#82746c',
-        border: 'rgba(118, 97, 85, 0.17)',
-        shadow: '0 16px 48px rgba(58, 44, 36, 0.11)',
-    },
-    coconut_latte: {
-        label: '生椰拿铁',
-        dot: '#9e8b79',
-        accent: '#988573',
-        hover: '#867463',
-        accentText: '#ffffff',
-        soft: 'rgba(152, 133, 115, 0.13)',
-        surface: '#fbfaf6',
-        surface2: '#f3efe7',
-        inputBg: '#ece7dd',
-        text: '#3b342d',
-        muted: '#8d8377',
-        border: 'rgba(152, 133, 115, 0.17)',
-        shadow: '0 16px 48px rgba(72, 60, 48, 0.10)',
-    },
-    mocha_cocoa: {
-        label: '摩卡可可',
-        dot: '#8d7269',
-        accent: '#876c63',
-        hover: '#755c54',
-        accentText: '#ffffff',
-        soft: 'rgba(135, 108, 99, 0.13)',
-        surface: '#faf7f6',
-        surface2: '#f2eae7',
-        inputBg: '#ebe1dd',
-        text: '#3b2f2c',
-        muted: '#8c7a74',
-        border: 'rgba(135, 108, 99, 0.18)',
-        shadow: '0 16px 48px rgba(72, 52, 46, 0.10)',
-    },
-    black_tea_cream: {
-        label: '红茶奶霜',
-        dot: '#b38977',
-        accent: '#ae8371',
-        hover: '#9c7260',
-        accentText: '#ffffff',
-        soft: 'rgba(174, 131, 113, 0.14)',
-        surface: '#fcf8f5',
-        surface2: '#f5ece6',
-        inputBg: '#efe4dc',
-        text: '#42332d',
-        muted: '#948078',
-        border: 'rgba(174, 131, 113, 0.19)',
-        shadow: '0 16px 48px rgba(92, 62, 50, 0.10)',
-    },
-    chestnut_montblanc: {
-        label: '栗子蒙布朗',
-        dot: '#9f886e',
-        accent: '#998268',
-        hover: '#877158',
-        accentText: '#ffffff',
-        soft: 'rgba(153, 130, 104, 0.14)',
-        surface: '#faf8f3',
-        surface2: '#f2ede3',
-        inputBg: '#ebe4d8',
-        text: '#3d342a',
-        muted: '#8c8072',
-        border: 'rgba(153, 130, 104, 0.18)',
-        shadow: '0 16px 48px rgba(78, 62, 44, 0.10)',
-    },
-    roasted_milk_tea: {
-        label: '焦糖烤奶',
-        dot: '#a8896f',
-        accent: '#a3846a',
-        hover: '#91735a',
-        accentText: '#ffffff',
-        soft: 'rgba(163, 132, 106, 0.14)',
-        surface: '#fbf8f4',
-        surface2: '#f4ece3',
-        inputBg: '#ede4d9',
-        text: '#3f332a',
-        muted: '#8f7f73',
-        border: 'rgba(163, 132, 106, 0.18)',
-        shadow: '0 16px 48px rgba(82, 60, 44, 0.10)',
-    },
     matcha_milk: {
         label: '抹茶奶盖',
         dot: '#7d987e',
@@ -174,6 +39,21 @@ const THEME_PRESETS = {
         muted: '#7a8b7d',
         border: 'rgba(122, 149, 123, 0.18)',
         shadow: '0 16px 48px rgba(48, 72, 52, 0.10)',
+    },
+    strawberry_milk: {
+        label: '草莓牛奶',
+        dot: '#d99aa9',
+        accent: '#d492a2',
+        hover: '#c68192',
+        accentText: '#ffffff',
+        soft: 'rgba(212, 146, 162, 0.14)',
+        surface: '#fffbfc',
+        surface2: '#fcf3f5',
+        inputBg: '#f8ecef',
+        text: '#46373c',
+        muted: '#998289',
+        border: 'rgba(212, 146, 162, 0.20)',
+        shadow: '0 16px 48px rgba(120, 68, 82, 0.10)',
     },
     taro_milk: {
         label: '香芋奶昔',
@@ -235,6 +115,141 @@ const THEME_PRESETS = {
         border: 'rgba(120, 146, 170, 0.18)',
         shadow: '0 16px 48px rgba(42, 64, 86, 0.10)',
     },
+    mint_soda: {
+        label: '薄荷奶绿',
+        dot: '#76a39b',
+        accent: '#719e96',
+        hover: '#608c84',
+        accentText: '#ffffff',
+        soft: 'rgba(113, 158, 150, 0.14)',
+        surface: '#f6fbfa',
+        surface2: '#eaf5f3',
+        inputBg: '#e2efec',
+        text: '#2a3a38',
+        muted: '#748a86',
+        border: 'rgba(113, 158, 150, 0.18)',
+        shadow: '0 16px 48px rgba(40, 74, 68, 0.10)',
+    },
+    blueberry_yogurt: {
+        label: '蓝莓酸奶',
+        dot: '#8291b8',
+        accent: '#7d8cb3',
+        hover: '#6b7aa1',
+        accentText: '#ffffff',
+        soft: 'rgba(125, 140, 179, 0.14)',
+        surface: '#f8f9fd',
+        surface2: '#edf0f9',
+        inputBg: '#e6eaf5',
+        text: '#2f3444',
+        muted: '#7a8096',
+        border: 'rgba(125, 140, 179, 0.19)',
+        shadow: '0 16px 48px rgba(48, 58, 90, 0.10)',
+    },
+    apricot_pudding: {
+        label: '杏子布丁',
+        dot: '#c6a07c',
+        accent: '#c09a75',
+        hover: '#ae8863',
+        accentText: '#ffffff',
+        soft: 'rgba(192, 154, 117, 0.14)',
+        surface: '#fdfaf5',
+        surface2: '#f7f0e4',
+        inputBg: '#f1e8da',
+        text: '#42372c',
+        muted: '#948576',
+        border: 'rgba(192, 154, 117, 0.19)',
+        shadow: '0 16px 48px rgba(96, 70, 44, 0.10)',
+    },
+    fig_milk: {
+        label: '无花果奶',
+        dot: '#b38b9e',
+        accent: '#ad8598',
+        hover: '#9b7386',
+        accentText: '#ffffff',
+        soft: 'rgba(173, 133, 152, 0.14)',
+        surface: '#fcf8fa',
+        surface2: '#f5ecf1',
+        inputBg: '#efe4ea',
+        text: '#42343b',
+        muted: '#947f89',
+        border: 'rgba(173, 133, 152, 0.19)',
+        shadow: '0 16px 48px rgba(88, 56, 72, 0.10)',
+    },
+    pistachio_cream: {
+        label: '开心果奶',
+        dot: '#90a477',
+        accent: '#8a9e71',
+        hover: '#788c60',
+        accentText: '#ffffff',
+        soft: 'rgba(138, 158, 113, 0.14)',
+        surface: '#fafcf6',
+        surface2: '#eff4e6',
+        inputBg: '#e8eee0',
+        text: '#343c2c',
+        muted: '#808b74',
+        border: 'rgba(138, 158, 113, 0.19)',
+        shadow: '0 16px 48px rgba(62, 78, 44, 0.10)',
+    },
+    ice_grape: {
+        label: '青提冰沙',
+        dot: '#82a28d',
+        accent: '#7c9c87',
+        hover: '#6a8a75',
+        accentText: '#ffffff',
+        soft: 'rgba(124, 156, 135, 0.14)',
+        surface: '#f8fbf8',
+        surface2: '#edf5ed',
+        inputBg: '#e5efe6',
+        text: '#2d3b32',
+        muted: '#788b7f',
+        border: 'rgba(124, 156, 135, 0.18)',
+        shadow: '0 16px 48px rgba(46, 74, 56, 0.10)',
+    },
+    oat_latte: {
+        label: '燕麦拿铁',
+        dot: '#8e7c6d',
+        accent: '#8c7a6b',
+        hover: '#7a695b',
+        accentText: '#ffffff',
+        soft: 'rgba(140, 122, 107, 0.12)',
+        surface: '#faf7f2',
+        surface2: '#f3ede4',
+        inputBg: '#ede5da',
+        text: '#3c332c',
+        muted: '#8d8176',
+        border: 'rgba(140, 122, 107, 0.16)',
+        shadow: '0 16px 48px rgba(72, 58, 46, 0.10)',
+    },
+    pearl_milk_tea: {
+        label: '珍珠奶茶',
+        dot: '#b5957a',
+        accent: '#b08f73',
+        hover: '#9d7d62',
+        accentText: '#ffffff',
+        soft: 'rgba(176, 143, 115, 0.14)',
+        surface: '#fcf9f4',
+        surface2: '#f4ece2',
+        inputBg: '#eee4d7',
+        text: '#42352b',
+        muted: '#938172',
+        border: 'rgba(176, 143, 115, 0.19)',
+        shadow: '0 16px 48px rgba(86, 62, 42, 0.10)',
+    },
+    iced_americano: {
+        label: '冰美式',
+        dot: '#7a6559',
+        accent: '#766155',
+        hover: '#645146',
+        accentText: '#ffffff',
+        soft: 'rgba(118, 97, 85, 0.13)',
+        surface: '#f8f6f4',
+        surface2: '#efeae5',
+        inputBg: '#e8e2dc',
+        text: '#332924',
+        muted: '#82746c',
+        border: 'rgba(118, 97, 85, 0.17)',
+        shadow: '0 16px 48px rgba(58, 44, 36, 0.11)',
+    },
     mono_dark: {
         label: '柔雾夜黑',
         dot: '#e4e4e7',
@@ -257,42 +272,49 @@ const LEGACY_THEME_MAP = {
     cream_milk: 'oat_latte',
     mist_blue: 'sea_salt_soda',
     sage_white: 'matcha_milk',
+    coconut_latte: 'oat_latte',
+    mocha_cocoa: 'iced_americano',
+    black_tea_cream: 'pearl_milk_tea',
+    chestnut_montblanc: 'oat_latte',
+    roasted_milk_tea: 'pearl_milk_tea',
 };
 
 const DEFAULT_SETTINGS = Object.freeze({
     categories: ['日间浅色', '夜间深色', '阅读向', '特效/状态栏'],
     meta: {},
     ui: {
-        themeKey: 'mono_light',
+        themeKey: 'matcha_milk',
         customAccent: '',
         extraTopPx: 0,
         viewMode: 'grid',
         autoReloadAfterUpdate: true,
         closeAfterApply: true,
         showCustomCovers: true,
+        showFloatingPill: true,
+        pillPos: null, // { x, y }
     },
 });
 
 let dialogEl = null;
+let floatingPillEl = null;
 let cachedThemes = [];
 let currentFilteredList = [];
 let renderedCount = 0;
 let activeTab = 'themes'; // 'themes' | 'settings'
-let activeTone = 'all'; // 'all' | 'light' | 'dark'
 let activeCategory = 'all';
 let activeTag = '';
 let searchQuery = '';
 let sortMode = 'fav_first';
 let editingThemeName = null;
-let editingPendingCoverDataUrl = null; // null=未改动, ''=清空本地封面, 'data:...'=新上传本地封面
+let editingPendingCoverDataUrl = null;
 let previousThemeName = '';
 let batchMode = false;
 let searchTimer = null;
 let reloadScheduled = false;
 let powerUserModulePromise = null;
 let coverDbPromise = null;
+let detectedExtMeta = null;
 const selectedThemes = new Set();
-const themeToneCache = new Map();
 const localCoverCache = new Map();
 
 function $(id) {
@@ -354,10 +376,11 @@ function getSettings() {
         if (LEGACY_THEME_MAP[s.ui.themeKey]) {
             s.ui.themeKey = LEGACY_THEME_MAP[s.ui.themeKey];
         }
-        if (!THEME_PRESETS[s.ui.themeKey]) s.ui.themeKey = 'mono_light';
+        if (!THEME_PRESETS[s.ui.themeKey]) s.ui.themeKey = 'matcha_milk';
         if (typeof s.ui.autoReloadAfterUpdate !== 'boolean') s.ui.autoReloadAfterUpdate = true;
         if (typeof s.ui.closeAfterApply !== 'boolean') s.ui.closeAfterApply = true;
         if (typeof s.ui.showCustomCovers !== 'boolean') s.ui.showCustomCovers = true;
+        if (typeof s.ui.showFloatingPill !== 'boolean') s.ui.showFloatingPill = true;
     }
     return s;
 }
@@ -410,94 +433,231 @@ function getContrastText(hex) {
     return yiq >= 165 ? '#242427' : '#ffffff';
 }
 
-/* ---------- 浅色 / 深色自动明暗识别 ---------- */
+/* ---------- 自动识别本扩展路径与检查/执行更新 ---------- */
 
-function parseColorRgba(colorStr) {
-    if (typeof colorStr !== 'string') return null;
-    const str = colorStr.trim().toLowerCase();
-    if (!str) return null;
-
-    if (str.startsWith('#')) {
-        const hex = str.slice(1);
-        if (hex.length === 3 || hex.length === 4) {
-            const r = parseInt(hex[0] + hex[0], 16);
-            const g = parseInt(hex[1] + hex[1], 16);
-            const b = parseInt(hex[2] + hex[2], 16);
-            const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
-            if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b, a };
-        } else if (hex.length === 6 || hex.length === 8) {
-            const r = parseInt(hex.slice(0, 2), 16);
-            const g = parseInt(hex.slice(2, 4), 16);
-            const b = parseInt(hex.slice(4, 6), 16);
-            const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
-            if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b, a };
+function detectSelfExtensionInfo() {
+    if (detectedExtMeta) return detectedExtMeta;
+    try {
+        const pathname = new URL(import.meta.url).pathname;
+        const thirdPartyMatch = pathname.match(/\/scripts\/extensions\/third-party\/([^/]+)\//);
+        if (thirdPartyMatch) {
+            detectedExtMeta = { extensionName: decodeURIComponent(thirdPartyMatch[1]), global: false };
+            return detectedExtMeta;
         }
-        return null;
-    }
-
-    const rgbMatch = str.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
-    if (rgbMatch) {
-        const r = Math.min(255, Math.max(0, Number(rgbMatch[1])));
-        const g = Math.min(255, Math.max(0, Number(rgbMatch[2])));
-        const b = Math.min(255, Math.max(0, Number(rgbMatch[3])));
-        let a = 1;
-        if (rgbMatch[4] !== undefined) {
-            a = rgbMatch[4].endsWith('%') ? parseFloat(rgbMatch[4]) / 100 : parseFloat(rgbMatch[4]);
-            if (Number.isNaN(a)) a = 1;
+        const globalMatch = pathname.match(/\/scripts\/extensions\/([^/]+)\//);
+        if (globalMatch && globalMatch[1] !== 'third-party') {
+            detectedExtMeta = { extensionName: decodeURIComponent(globalMatch[1]), global: true };
+            return detectedExtMeta;
         }
-        return { r, g, b, a };
+    } catch {
+        // 忽略解析异常
     }
-    return null;
+    detectedExtMeta = { extensionName: 'st-theme-manager', global: false };
+    return detectedExtMeta;
 }
 
-function getColorLuminance(rgba) {
-    if (!rgba) return null;
-    return 0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b;
-}
-
-function detectThemeTone(theme) {
-    if (!theme || typeof theme !== 'object') return 'dark';
-    const bgCandidates = [
-        theme.chat_tint_color,
-        theme.blur_tint_color,
-        theme.smart_theme_color,
-        theme.bot_mes_blur_tint_color,
-    ];
-
-    let bestBg = null;
-    for (const c of bgCandidates) {
-        const parsed = parseColorRgba(c);
-        if (parsed && parsed.a >= 0.18) {
-            bestBg = parsed;
-            break;
+async function postExtensionApi(endpoint, info) {
+    const attempts = [info, { ...info, global: !info.global }];
+    let lastError = '请求失败';
+    for (const payload of attempts) {
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: getHeaders(),
+                body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+                detectedExtMeta = payload;
+                const data = await res.json().catch(() => ({}));
+                return { ok: true, data, payload };
+            }
+            const errText = await res.text().catch(() => '');
+            lastError = `${res.status}${errText ? ` (${errText.slice(0, 60)})` : ''}`;
+        } catch (err) {
+            lastError = err.message || '网络异常';
         }
     }
-
-    const textRgba = parseColorRgba(theme.main_text_color);
-    const textLum = getColorLuminance(textRgba);
-
-    if (bestBg) {
-        const bgLum = getColorLuminance(bestBg);
-        if (bgLum >= 145) return 'light';
-        if (bgLum <= 120) return 'dark';
-        // 中间灰阶时结合正文文字亮度判断
-        if (textLum !== null) return textLum < 128 ? 'light' : 'dark';
-        return bgLum >= 132 ? 'light' : 'dark';
-    }
-
-    if (textLum !== null) {
-        return textLum < 128 ? 'light' : 'dark';
-    }
-
-    return 'dark';
+    return { ok: false, error: lastError };
 }
 
-function getThemeTone(theme) {
-    if (!theme || !theme.name) return 'dark';
-    if (themeToneCache.has(theme.name)) return themeToneCache.get(theme.name);
-    const tone = detectThemeTone(theme);
-    themeToneCache.set(theme.name, tone);
-    return tone;
+async function checkSelfExtensionUpdate() {
+    const statusEl = $('sttm-update-status');
+    const checkBtn = $('sttm-btn-check-update');
+    const applyBtn = $('sttm-btn-apply-update');
+    if (checkBtn) checkBtn.disabled = true;
+    setHidden(applyBtn, true);
+    if (statusEl) {
+        statusEl.textContent = '正在检查 GitHub 远程更新...';
+        setHidden(statusEl, false);
+    }
+
+    const info = detectSelfExtensionInfo();
+    const result = await postExtensionApi('/api/extensions/version', info);
+    if (checkBtn) checkBtn.disabled = false;
+
+    if (!result.ok) {
+        if (statusEl) statusEl.textContent = `检查更新失败：${result.error}（请确认已通过 Git 链接安装本扩展）`;
+        notify('检查更新失败，请确认扩展是通过链接安装的', 'warning');
+        return;
+    }
+
+    const data = result.data || {};
+    const hashLabel = data.currentCommitHash ? ` · ${String(data.currentCommitHash).slice(0, 7)}` : '';
+
+    if (data.isUpToDate === false) {
+        if (statusEl) statusEl.textContent = `检测到新版本可用！（当前 ${VERSION_LABEL}${hashLabel}）点击下方按钮即可更新并自动刷新。`;
+        setHidden(applyBtn, false);
+        notify('检测到抹茶美化管理有新版本！', 'info');
+    } else {
+        if (statusEl) statusEl.textContent = `当前已是最新版本（${VERSION_LABEL}${hashLabel}）`;
+        setHidden(applyBtn, true);
+        notify('当前已是最新版本', 'success');
+    }
+}
+
+async function applySelfExtensionUpdate() {
+    const statusEl = $('sttm-update-status');
+    const applyBtn = $('sttm-btn-apply-update');
+    if (applyBtn) {
+        applyBtn.disabled = true;
+        applyBtn.textContent = '正在更新...';
+    }
+    if (statusEl) {
+        statusEl.textContent = '正在拉取最新文件，请稍候...';
+        setHidden(statusEl, false);
+    }
+
+    const info = detectSelfExtensionInfo();
+    const result = await postExtensionApi('/api/extensions/update', info);
+    if (!result.ok) {
+        if (applyBtn) {
+            applyBtn.disabled = false;
+            applyBtn.textContent = '点击更新并刷新';
+        }
+        if (statusEl) statusEl.textContent = `更新失败：${result.error}`;
+        notify(`更新失败：${result.error}`, 'error');
+        return;
+    }
+
+    if (statusEl) statusEl.textContent = '更新成功！即将自动刷新酒馆页面...';
+    scheduleAutoReload();
+}
+
+/* ---------- 当前美化小悬浮窗（可拖动 + 点击打开管理器） ---------- */
+
+function clampPillPosition(x, y) {
+    const pillW = floatingPillEl?.offsetWidth || 130;
+    const pillH = floatingPillEl?.offsetHeight || 32;
+    const maxX = Math.max(8, window.innerWidth - pillW - 8);
+    const maxY = Math.max(8, window.innerHeight - pillH - 8);
+    return {
+        x: Math.min(maxX, Math.max(8, x)),
+        y: Math.min(maxY, Math.max(8, y)),
+    };
+}
+
+function applyPillPosition() {
+    if (!floatingPillEl) return;
+    const { ui } = getSettings();
+    if (ui.pillPos && typeof ui.pillPos.x === 'number' && typeof ui.pillPos.y === 'number') {
+        const clamped = clampPillPosition(ui.pillPos.x, ui.pillPos.y);
+        floatingPillEl.style.left = `${clamped.x}px`;
+        floatingPillEl.style.top = `${clamped.y}px`;
+        floatingPillEl.style.right = 'auto';
+        floatingPillEl.style.bottom = 'auto';
+    } else {
+        floatingPillEl.style.left = '';
+        floatingPillEl.style.top = '';
+        floatingPillEl.style.right = '14px';
+        floatingPillEl.style.bottom = '84px';
+    }
+}
+
+function updateFloatingPill() {
+    if (!floatingPillEl) return;
+    const { ui } = getSettings();
+    setHidden(floatingPillEl, !ui.showFloatingPill);
+    const textEl = floatingPillEl.querySelector('.sttm-pill-text');
+    const activeName = getActiveThemeName() || '未选择美化';
+    if (textEl) textEl.textContent = activeName;
+    floatingPillEl.title = `当前美化：${activeName}（点击打开抹茶美化管理，可拖动位置）`;
+    applyPillPosition();
+}
+
+function mountFloatingPill() {
+    if (floatingPillEl && document.body.contains(floatingPillEl)) {
+        updateFloatingPill();
+        return;
+    }
+    document.getElementById('sttm-floating-pill')?.remove();
+
+    floatingPillEl = document.createElement('div');
+    floatingPillEl.id = 'sttm-floating-pill';
+    floatingPillEl.setAttribute('role', 'button');
+    floatingPillEl.innerHTML = `<span class="sttm-pill-dot"></span><span class="sttm-pill-text">加载中...</span>`;
+    document.body.appendChild(floatingPillEl);
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let originLeft = 0;
+    let originTop = 0;
+
+    floatingPillEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        dragging = true;
+        moved = false;
+        const rect = floatingPillEl.getBoundingClientRect();
+        startX = e.clientX;
+        startY = e.clientY;
+        originLeft = rect.left;
+        originTop = rect.top;
+        floatingPillEl.setPointerCapture?.(e.pointerId);
+    });
+
+    floatingPillEl.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 6) {
+            moved = true;
+            floatingPillEl.classList.add('sttm-dragging');
+        }
+        if (moved) {
+            const clamped = clampPillPosition(originLeft + dx, originTop + dy);
+            floatingPillEl.style.left = `${clamped.x}px`;
+            floatingPillEl.style.top = `${clamped.y}px`;
+            floatingPillEl.style.right = 'auto';
+            floatingPillEl.style.bottom = 'auto';
+        }
+    });
+
+    const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        floatingPillEl.classList.remove('sttm-dragging');
+        if (e?.pointerId !== undefined) {
+            try { floatingPillEl.releasePointerCapture?.(e.pointerId); } catch {}
+        }
+        if (moved) {
+            const rect = floatingPillEl.getBoundingClientRect();
+            const s = getSettings();
+            s.ui.pillPos = { x: Math.round(rect.left), y: Math.round(rect.top) };
+            saveSettings();
+        } else {
+            openManager();
+        }
+    };
+
+    floatingPillEl.addEventListener('pointerup', endDrag);
+    floatingPillEl.addEventListener('pointercancel', endDrag);
+
+    window.addEventListener('resize', () => {
+        if (floatingPillEl) applyPillPosition();
+    }, { passive: true });
+
+    updateFloatingPill();
 }
 
 /* ---------- 卡片自定义封面 IndexedDB 本地存储 ---------- */
@@ -651,13 +811,12 @@ function createZipUint8Array(entries) {
         const crc = calcCrc32(dataBytes);
         const size = dataBytes.length;
 
-        // Local File Header (30 bytes + filename)
         const lh = new Uint8Array(30 + nameBytes.length);
         const ldv = new DataView(lh.buffer);
         ldv.setUint32(0, 0x04034b50, true);
-        ldv.setUint16(4, 20, true); // version needed
-        ldv.setUint16(6, 0x0800, true); // UTF-8 filename flag
-        ldv.setUint16(8, 0, true); // store (no compression)
+        ldv.setUint16(4, 20, true);
+        ldv.setUint16(6, 0x0800, true);
+        ldv.setUint16(8, 0, true);
         ldv.setUint16(10, 0, true);
         ldv.setUint16(12, 0, true);
         ldv.setUint32(14, crc, true);
@@ -669,7 +828,6 @@ function createZipUint8Array(entries) {
 
         localParts.push(lh, dataBytes);
 
-        // Central Directory Header (46 bytes + filename)
         const ch = new Uint8Array(46 + nameBytes.length);
         const cdv = new DataView(ch.buffer);
         cdv.setUint32(0, 0x02014b50, true);
@@ -699,7 +857,6 @@ function createZipUint8Array(entries) {
     let centralSize = 0;
     for (const part of centralParts) centralSize += part.length;
 
-    // End of Central Directory (22 bytes)
     const eocd = new Uint8Array(22);
     const edv = new DataView(eocd.buffer);
     edv.setUint32(0, 0x06054b50, true);
@@ -739,7 +896,6 @@ async function extractJsonFilesFromZip(arrayBuffer) {
     const dv = new DataView(arrayBuffer);
     const decoder = new TextDecoder('utf-8');
 
-    // 从末尾查找 End of Central Directory (0x06054b50)
     let eocdPos = -1;
     const minSearch = Math.max(0, bytes.length - 65557);
     for (let i = bytes.length - 22; i >= minSearch; i--) {
@@ -896,10 +1052,13 @@ function syncSettingsControls() {
     const showCoversChk = $('sttm-show-covers-chk');
     if (showCoversChk) showCoversChk.checked = Boolean(ui.showCustomCovers);
 
+    const showPillChk = $('sttm-show-pill-chk');
+    if (showPillChk) showPillChk.checked = Boolean(ui.showFloatingPill);
+
     const coverCountEl = $('sttm-cover-count');
     if (coverCountEl) coverCountEl.textContent = `已缓存 ${localCoverCache.size} 张本地封面`;
 
-    const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
+    const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.matcha_milk;
     const colorInput = $('sttm-custom-color');
     if (colorInput) colorInput.value = ui.customAccent || activePreset.accent;
 
@@ -917,31 +1076,40 @@ function syncSettingsControls() {
 /* ---------- 淡色主题应用 ---------- */
 
 function applyUiAppearance() {
-    if (!dialogEl) return;
     const { ui } = getSettings();
 
-    const p = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
+    const p = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.matcha_milk;
     const accent = ui.customAccent || p.accent;
     const hover = ui.customAccent || p.hover;
     const accentText = ui.customAccent ? getContrastText(ui.customAccent) : p.accentText;
     const soft = ui.customAccent ? hexToRgba(ui.customAccent, 0.14) : p.soft;
 
-    dialogEl.style.setProperty('--sttm-accent', accent);
-    dialogEl.style.setProperty('--sttm-accent-hover', hover);
-    dialogEl.style.setProperty('--sttm-accent-text', accentText);
-    dialogEl.style.setProperty('--sttm-accent-soft', soft);
-    dialogEl.style.setProperty('--sttm-surface', p.surface);
-    dialogEl.style.setProperty('--sttm-surface-2', p.surface2);
-    dialogEl.style.setProperty('--sttm-input-bg', p.inputBg);
-    dialogEl.style.setProperty('--sttm-text', p.text);
-    dialogEl.style.setProperty('--sttm-text-muted', p.muted);
-    dialogEl.style.setProperty('--sttm-border', p.border);
-    dialogEl.style.setProperty('--sttm-shadow', p.shadow);
-    dialogEl.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
+    if (dialogEl) {
+        dialogEl.style.setProperty('--sttm-accent', accent);
+        dialogEl.style.setProperty('--sttm-accent-hover', hover);
+        dialogEl.style.setProperty('--sttm-accent-text', accentText);
+        dialogEl.style.setProperty('--sttm-accent-soft', soft);
+        dialogEl.style.setProperty('--sttm-surface', p.surface);
+        dialogEl.style.setProperty('--sttm-surface-2', p.surface2);
+        dialogEl.style.setProperty('--sttm-input-bg', p.inputBg);
+        dialogEl.style.setProperty('--sttm-text', p.text);
+        dialogEl.style.setProperty('--sttm-text-muted', p.muted);
+        dialogEl.style.setProperty('--sttm-border', p.border);
+        dialogEl.style.setProperty('--sttm-shadow', p.shadow);
+        dialogEl.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
+    }
+
+    if (floatingPillEl) {
+        floatingPillEl.style.setProperty('--sttm-accent', accent);
+        floatingPillEl.style.setProperty('--sttm-surface', p.surface);
+        floatingPillEl.style.setProperty('--sttm-text', p.text);
+        floatingPillEl.style.setProperty('--sttm-border', p.border);
+    }
 
     const grid = $('sttm-grid');
     if (grid) grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
     syncSettingsControls();
+    updateFloatingPill();
 }
 
 /* ---------- 分区切换：美化 / 功能 ---------- */
@@ -1001,10 +1169,6 @@ async function fetchInstalledThemes() {
     }
 
     cachedThemes = Array.from(themeMap.values());
-    themeToneCache.clear();
-    for (const t of cachedThemes) {
-        themeToneCache.set(t.name, detectThemeTone(t));
-    }
     return cachedThemes;
 }
 
@@ -1108,6 +1272,7 @@ async function applyThemeByName(themeName, isUndo = false) {
 
     setTimeout(() => {
         const verified = getActiveThemeName();
+        updateFloatingPill();
         if (verified === themeName || appliedDirectly) {
             notify(`已切换到主题：${themeName}`, 'success');
         } else {
@@ -1179,37 +1344,18 @@ function getAllTags() {
     return Array.from(tagSet);
 }
 
-/* ---------- 渲染明暗筛选、分类、标签与分批网格 ---------- */
+/* ---------- 渲染分类、标签与分批网格 ---------- */
 
 function renderFilterBars() {
     const settings = getSettings();
-    const toneBar = $('sttm-tone-bar');
     const catBar = $('sttm-cat-bar');
     const tagBar = $('sttm-tag-bar');
     if (!catBar || !tagBar) return;
 
-    // 明暗统计与胶囊
-    let lightCount = 0;
-    let darkCount = 0;
     const catCounts = new Map();
     for (const t of cachedThemes) {
-        if (getThemeTone(t) === 'light') lightCount++;
-        else darkCount++;
         const c = getThemeMeta(t.name).category;
         if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1);
-    }
-
-    if (toneBar) {
-        const toneChips = [
-            { key: 'all', label: `全部明暗 (${cachedThemes.length})` },
-            { key: 'light', label: `☀ 浅色系 (${lightCount})` },
-            { key: 'dark', label: `☾ 深色系 (${darkCount})` },
-        ];
-        toneBar.innerHTML = toneChips.map(tc => `
-            <button type="button" class="sttm-chip sttm-chip-sub ${activeTone === tc.key ? 'active' : ''}" data-tone="${tc.key}">
-                ${escapeHtml(tc.label)}
-            </button>
-        `).join('');
     }
 
     const cats = settings.categories || [];
@@ -1246,7 +1392,6 @@ function renderFilterBars() {
 function getFilteredThemes() {
     const q = searchQuery.trim().toLowerCase();
     const list = cachedThemes.filter(theme => {
-        if (activeTone !== 'all' && getThemeTone(theme) !== activeTone) return false;
         const meta = getThemeMeta(theme.name);
         if (activeCategory === 'fav' && !meta.favorite) return false;
         if (activeCategory === 'uncategorized' && meta.category) return false;
@@ -1307,7 +1452,6 @@ function buildCardHtml(theme, activeName) {
     const { ui } = getSettings();
     const isActive = theme.name === activeName;
     const isSelected = selectedThemes.has(theme.name);
-    const tone = getThemeTone(theme);
     const coverUrl = ui.showCustomCovers ? getEffectiveCoverUrl(theme.name, meta) : '';
     const previewHtml = coverUrl
         ? `<img class="sttm-preview-img" src="${escapeHtml(coverUrl)}" alt="${escapeHtml(theme.name)}" loading="lazy" />`
@@ -1322,7 +1466,6 @@ function buildCardHtml(theme, activeName) {
                 ${batchMode
                     ? `<div class="sttm-batch-check ${isSelected ? 'checked' : ''}">${isSelected ? '✓' : ''}</div>`
                     : (isActive ? '<span class="sttm-badge-active">使用中</span>' : '')}
-                <span class="sttm-tone-badge">${tone === 'light' ? '浅' : '深'}</span>
                 <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
                     ${meta.favorite ? '★' : '☆'}
                 </button>
@@ -1777,7 +1920,6 @@ function buildModalDom() {
                         <option value="name_desc">名称 Z → A</option>
                     </select>
                 </div>
-                <div id="sttm-tone-bar" class="sttm-tone-bar"></div>
                 <div id="sttm-cat-bar" class="sttm-filter-row"></div>
                 <div id="sttm-tag-bar" class="sttm-filter-row sttm-hidden" hidden></div>
             </div>
@@ -1805,8 +1947,18 @@ function buildModalDom() {
         <div id="sttm-pane-settings" class="sttm-pane sttm-settings-pane sttm-hidden" hidden>
             <div class="sttm-settings-inner">
                 <div class="sttm-setting-card">
-                    <div class="sttm-setting-card-title">界面配色（16 套淡色与咖啡奶茶系）</div>
-                    <div class="sttm-help">自然低饱和食物、咖啡、奶茶与浅色系，柔和舒适不刺眼。</div>
+                    <div class="sttm-setting-card-title">检查更新（${VERSION_LABEL}）</div>
+                    <div class="sttm-help">检测 GitHub 仓库是否有新版本；发现更新后点击即可更新并自动刷新酒馆。</div>
+                    <div id="sttm-update-status" class="sttm-update-status sttm-hidden" hidden></div>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-check-update" class="sttm-btn sttm-btn-primary">检查更新</button>
+                        <button type="button" id="sttm-btn-apply-update" class="sttm-btn sttm-btn-primary sttm-hidden" hidden>点击更新并刷新</button>
+                    </div>
+                </div>
+
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">界面配色</div>
+                    <div class="sttm-help">多种低饱和淡色与自然食物系配色，柔和舒适不刺眼。</div>
                     <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
                     <div class="sttm-row" style="margin-top:4px;">
                         <input type="color" id="sttm-custom-color" style="width:34px; height:34px; border:none; border-radius:50%; background:none; cursor:pointer;" />
@@ -1815,8 +1967,16 @@ function buildModalDom() {
                 </div>
 
                 <div class="sttm-setting-card">
-                    <div class="sttm-setting-card-title">显示与封面设置</div>
-                    <div class="sttm-field">
+                    <div class="sttm-setting-card-title">悬浮窗与显示设置</div>
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-show-pill-chk" />
+                        <span>显示“正在使用的美化”小悬浮窗</span>
+                    </label>
+                    <div class="sttm-row" style="justify-content:space-between;">
+                        <span class="sttm-help">在酒馆界面随时查看当前美化，可拖动、轻点直达管理器。</span>
+                        <button type="button" id="sttm-btn-reset-pill" class="sttm-btn sttm-btn-sm">重置悬浮窗位置</button>
+                    </div>
+                    <div class="sttm-field" style="margin-top:4px;">
                         <label>美化展示方式</label>
                         <div class="sttm-row">
                             <button type="button" id="sttm-view-grid-btn" class="sttm-btn sttm-btn-sm">双列卡片</button>
@@ -1840,7 +2000,7 @@ function buildModalDom() {
 
                 <div class="sttm-setting-card">
                     <div class="sttm-setting-card-title">批量迁移（导入 / 导出 ZIP）</div>
-                    <div class="sttm-help">方便换设备或整理时成批搬家；导出为标准 ZIP 压缩包，也可直接通过“导入 JSON / ZIP”一键导回。</div>
+                    <div class="sttm-help">方便换设备或整理时成批搬家；导出为标准 ZIP 压缩包，也可直接一键导回。</div>
                     <div class="sttm-row">
                         <button type="button" id="sttm-btn-export-all-zip" class="sttm-btn sttm-btn-primary">导出全部美化 (ZIP)</button>
                         <button type="button" id="sttm-btn-settings-import" class="sttm-btn">批量导入 JSON / ZIP</button>
@@ -1957,6 +2117,8 @@ function buildModalDom() {
     setHidden($('sttm-search-clear'), true);
     setHidden($('sttm-load-more'), true);
     setHidden($('sttm-btn-top'), true);
+    setHidden($('sttm-update-status'), true);
+    setHidden($('sttm-btn-apply-update'), true);
     setHidden($('sttm-file-import-single'), true);
     setHidden($('sttm-file-import-multi'), true);
     setHidden($('sttm-file-img'), true);
@@ -1982,6 +2144,10 @@ function buildModalDom() {
     $('sttm-tab-themes').addEventListener('click', () => switchTab('themes'));
     $('sttm-tab-settings').addEventListener('click', () => switchTab('settings'));
 
+    // 检查更新与执行更新
+    $('sttm-btn-check-update').addEventListener('click', checkSelfExtensionUpdate);
+    $('sttm-btn-apply-update').addEventListener('click', applySelfExtensionUpdate);
+
     // 触底自动分批加载 + 回到顶部按钮显示控制
     $('sttm-body').addEventListener('scroll', (e) => {
         const el = e.currentTarget;
@@ -1995,17 +2161,9 @@ function buildModalDom() {
         $('sttm-body')?.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
-    // 网格、明暗栏、分类栏、标签栏、分类列表、色板均使用事件委托
+    // 网格、分类栏、标签栏、分类列表、色板均使用事件委托
     $('sttm-grid').addEventListener('click', handleGridClick);
     $('sttm-cat-list').addEventListener('click', handleCategoryListClick);
-
-    $('sttm-tone-bar').addEventListener('click', (e) => {
-        const toneBtn = e.target.closest('[data-tone]');
-        if (!toneBtn) return;
-        activeTone = toneBtn.dataset.tone || 'all';
-        renderFilterBars();
-        renderGrid(true);
-    });
 
     $('sttm-cat-bar').addEventListener('click', (e) => {
         const manageBtn = e.target.closest('#sttm-btn-manage-cats');
@@ -2077,7 +2235,22 @@ function buildModalDom() {
         notify('主题列表已刷新', 'info');
     });
 
-    // 设置区控件
+    // 功能区控件
+    $('sttm-show-pill-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.showFloatingPill = Boolean(e.target.checked);
+        saveSettings();
+        updateFloatingPill();
+    });
+    $('sttm-btn-reset-pill').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.pillPos = null;
+        s.ui.showFloatingPill = true;
+        saveSettings();
+        syncSettingsControls();
+        updateFloatingPill();
+        notify('已重置悬浮窗位置', 'info');
+    });
     $('sttm-view-grid-btn').addEventListener('click', () => {
         const s = getSettings();
         s.ui.viewMode = 'grid';
@@ -2321,6 +2494,7 @@ async function refreshAll(resetScroll = true) {
     await fetchInstalledThemes();
     renderFilterBars();
     renderGrid(resetScroll);
+    updateFloatingPill();
 }
 
 async function openManager() {
@@ -2344,6 +2518,7 @@ async function openManager() {
                 renderFilterBars();
                 renderGrid(false);
             }
+            updateFloatingPill();
         });
     } else {
         await refreshAll(true);
@@ -2371,7 +2546,7 @@ function mountEntryPoints() {
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 8px;">
-                    顶层全屏分区管理本地美化（美化 + 功能），支持浅/深色自动筛选、本地截图封面、ZIP 批量导入导出、16 套淡雅咖啡奶茶配色与更新后自动刷新。
+                    顶层全屏分区管理本地美化（美化 + 功能），支持多种淡色系配色、当前美化小悬浮窗、扩展内检查更新、本地截图封面与 ZIP 批量导入导出。
                 </p>
                 <label class="checkbox_label" style="margin:6px 0 10px; display:flex; align-items:center; gap:6px; cursor:pointer;">
                     <input type="checkbox" id="sttm-settings-auto-reload" />
@@ -2421,19 +2596,25 @@ function initExtension() {
     installExtensionUpdateAutoReload();
     mountEntryPoints();
     buildModalDom();
+    mountFloatingPill();
     applyUiAppearance();
     syncSettingsControls();
 
-    // 异步加载 IndexedDB 本地封面缓存，加载完若面板已打开则刷新卡片
     loadAllLocalCovers().then(() => {
         syncSettingsControls();
         if (dialogEl?.open) renderGrid(false);
     });
 
+    const themesSelect = document.getElementById('themes');
+    if (themesSelect) {
+        themesSelect.addEventListener('change', () => setTimeout(updateFloatingPill, 120));
+    }
+
     const ctx = getContextSafe();
     const { eventSource, event_types } = ctx;
     if (eventSource && event_types?.THEME_UPDATED) {
         eventSource.on(event_types.THEME_UPDATED, () => {
+            updateFloatingPill();
             if (dialogEl && dialogEl.open) renderGrid(false);
         });
     }
