@@ -1,4 +1,4 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.7.0
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.9.0
  * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染
  * 注意：.sttm-hidden / [hidden] 规则必须置于文件最末尾且具备最高优先级，避免被 .sttm-submodal-backdrop / .sttm-btn 等覆盖
  */
@@ -9,17 +9,17 @@
 }
 
 dialog#sttm-dialog {
-    --sttm-accent: #18181b;
-    --sttm-accent-hover: #2e2e33;
+    --sttm-accent: #2b2b2f;
+    --sttm-accent-hover: #3f3f46;
     --sttm-accent-text: #ffffff;
-    --sttm-accent-soft: rgba(24, 24, 27, 0.08);
+    --sttm-accent-soft: rgba(43, 43, 47, 0.08);
     --sttm-surface: #ffffff;
-    --sttm-surface-2: #f5f5f7;
-    --sttm-input-bg: #f1f2f5;
-    --sttm-text: #18181b;
-    --sttm-text-muted: #71717a;
-    --sttm-border: rgba(24, 24, 27, 0.10);
-    --sttm-shadow: 0 16px 48px rgba(0, 0, 0, 0.14);
+    --sttm-surface-2: #f6f6f7;
+    --sttm-input-bg: #f1f2f4;
+    --sttm-text: #242427;
+    --sttm-text-muted: #787880;
+    --sttm-border: rgba(36, 36, 39, 0.10);
+    --sttm-shadow: 0 16px 48px rgba(0, 0, 0, 0.12);
     --sttm-extra-top: 0px;
 
     display: none !important;
@@ -48,7 +48,7 @@ dialog#sttm-dialog[open] {
     border-radius: 0 !important;
     background: var(--sttm-surface, #ffffff) !important;
     background-color: var(--sttm-surface, #ffffff) !important;
-    color: var(--sttm-text, #18181b) !important;
+    color: var(--sttm-text, #242427) !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
@@ -167,9 +167,9 @@ dialog#sttm-dialog::backdrop {
 }
 
 #sttm-dialog .sttm-btn-danger {
-    background: rgba(239, 68, 68, 0.10) !important;
+    background: rgba(217, 102, 102, 0.11) !important;
     border-color: transparent !important;
-    color: #dc2626 !important;
+    color: #c25151 !important;
 }
 
 #sttm-dialog .sttm-btn-sm {
@@ -189,6 +189,19 @@ dialog#sttm-dialog::backdrop {
     padding: 0 !important;
     border-radius: 50% !important;
     font-size: 14px !important;
+}
+
+/* 导入方式选项按钮 */
+#sttm-dialog .sttm-import-options {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 9px !important;
+}
+
+#sttm-dialog .sttm-import-opt-btn {
+    width: 100% !important;
+    padding: 11px 16px !important;
+    font-size: 13px !important;
 }
 
 /* 搜索与分类区 */
@@ -323,7 +336,7 @@ dialog#sttm-dialog::backdrop {
     font-size: 13.5px !important;
 }
 
-/* 卡片（content-visibility 优化 700+ 主题滚动流畅度） */
+/* 卡片 */
 #sttm-dialog .sttm-card {
     display: flex !important;
     flex-direction: column !important;
@@ -464,7 +477,7 @@ dialog#sttm-dialog::backdrop {
 }
 
 #sttm-dialog .sttm-fav-btn.is-fav {
-    color: #fbbf24 !important;
+    color: #f3c46b !important;
 }
 
 #sttm-dialog .sttm-card-content {
@@ -553,8 +566,8 @@ dialog#sttm-dialog::backdrop {
 }
 
 #sttm-dialog .sttm-card-actions-row .sttm-btn.sttm-btn-danger {
-    background: rgba(239, 68, 68, 0.10) !important;
-    color: #dc2626 !important;
+    background: rgba(217, 102, 102, 0.11) !important;
+    color: #c25151 !important;
 }
 
 /* 列表视图 */
@@ -616,7 +629,7 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog .sttm-submodal-backdrop {
     position: absolute !important;
     inset: 0 !important;
-    background: rgba(15, 17, 21, 0.45) !important;
+    background: rgba(15, 17, 21, 0.42) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -704,7 +717,7 @@ dialog#sttm-dialog::backdrop {
     height: 16px !important;
     border-radius: 50% !important;
     flex-shrink: 0 !important;
-    border: 1.5px solid rgba(128, 128, 128, 0.3) !important;
+    border: 1.5px solid rgba(128, 128, 128, 0.25) !important;
 }
 
 #sttm-dialog .sttm-cat-list {
@@ -746,6 +759,24 @@ dialog#sttm-dialog::backdrop {
     #sttm-dialog .sttm-preview {
         height: 88px !important;
     }
+}
+
+
+#sttm-dialog .sttm-setting-box {
+    padding: 10px 12px !important;
+    border-radius: 14px !important;
+    background: var(--sttm-surface-2) !important;
+    border: 1px solid var(--sttm-border) !important;
+}
+
+#sttm-dialog .sttm-check-row {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    color: var(--sttm-text) !important;
+    cursor: pointer !important;
 }
 
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */

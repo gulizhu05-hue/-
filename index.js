@@ -1,103 +1,170 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.7.0
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.9.0
  * 原生 HTML5 <dialog>.showModal() 顶层全屏渲染
- * 修复：子弹窗/隐藏元素被 CSS 优先级覆盖导致一直显示且点不动关闭的问题；优化 700+ 主题事件委托与滚动性能
+ * 新增：扩展更新后自动刷新酒馆页面（带开关防误触）+ 一键刷新酒馆按钮
  */
 
 const MODULE_NAME = 'st_theme_manager';
-const VERSION_LABEL = 'v1.7';
+const VERSION_LABEL = 'v1.9';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
     mono_light: {
         label: '极简白黑',
-        dot: '#18181b',
-        accent: '#18181b',
-        hover: '#2e2e33',
+        dot: '#2b2b2f',
+        accent: '#2b2b2f',
+        hover: '#3f3f46',
         accentText: '#ffffff',
-        soft: 'rgba(24, 24, 27, 0.08)',
+        soft: 'rgba(43, 43, 47, 0.08)',
         surface: '#ffffff',
-        surface2: '#f5f5f7',
-        inputBg: '#f1f2f5',
-        text: '#18181b',
-        muted: '#71717a',
-        border: 'rgba(24, 24, 27, 0.10)',
-        shadow: '0 16px 48px rgba(0, 0, 0, 0.14)',
+        surface2: '#f6f6f7',
+        inputBg: '#f1f2f4',
+        text: '#242427',
+        muted: '#787880',
+        border: 'rgba(36, 36, 39, 0.10)',
+        shadow: '0 16px 48px rgba(0, 0, 0, 0.12)',
     },
-    pink_white: {
-        label: '奶白樱粉',
-        dot: '#e68ca4',
-        accent: '#e2859e',
-        hover: '#d4718c',
+    strawberry_milk: {
+        label: '草莓牛奶',
+        dot: '#d99aa9',
+        accent: '#d492a2',
+        hover: '#c68192',
         accentText: '#ffffff',
-        soft: 'rgba(226, 133, 158, 0.14)',
-        surface: '#fffcfd',
-        surface2: '#fdf3f6',
-        inputBg: '#faedf1',
-        text: '#38292e',
-        muted: '#947882',
-        border: 'rgba(226, 133, 158, 0.22)',
-        shadow: '0 16px 48px rgba(120, 55, 75, 0.12)',
+        soft: 'rgba(212, 146, 162, 0.14)',
+        surface: '#fffbfc',
+        surface2: '#fcf3f5',
+        inputBg: '#f8ecef',
+        text: '#46373c',
+        muted: '#998289',
+        border: 'rgba(212, 146, 162, 0.20)',
+        shadow: '0 16px 48px rgba(120, 68, 82, 0.10)',
+    },
+    oat_latte: {
+        label: '燕麦拿铁',
+        dot: '#8e7c6d',
+        accent: '#8c7a6b',
+        hover: '#7a695b',
+        accentText: '#ffffff',
+        soft: 'rgba(140, 122, 107, 0.12)',
+        surface: '#faf7f2',
+        surface2: '#f3ede4',
+        inputBg: '#ede5da',
+        text: '#3c332c',
+        muted: '#8d8176',
+        border: 'rgba(140, 122, 107, 0.16)',
+        shadow: '0 16px 48px rgba(72, 58, 46, 0.10)',
+    },
+    matcha_milk: {
+        label: '抹茶奶盖',
+        dot: '#7d987e',
+        accent: '#7a957b',
+        hover: '#69846a',
+        accentText: '#ffffff',
+        soft: 'rgba(122, 149, 123, 0.13)',
+        surface: '#f9fbf8',
+        surface2: '#eef4ed',
+        inputBg: '#e7efe6',
+        text: '#2f3b31',
+        muted: '#7a8b7d',
+        border: 'rgba(122, 149, 123, 0.18)',
+        shadow: '0 16px 48px rgba(48, 72, 52, 0.10)',
+    },
+    taro_milk: {
+        label: '香芋奶昔',
+        dot: '#9b8fb0',
+        accent: '#9689ab',
+        hover: '#84769a',
+        accentText: '#ffffff',
+        soft: 'rgba(150, 137, 171, 0.14)',
+        surface: '#fbfafd',
+        surface2: '#f3eff8',
+        inputBg: '#ece7f4',
+        text: '#3b3646',
+        muted: '#878096',
+        border: 'rgba(150, 137, 171, 0.19)',
+        shadow: '0 16px 48px rgba(70, 58, 92, 0.10)',
+    },
+    peach_oolong: {
+        label: '白桃乌龙',
+        dot: '#c99486',
+        accent: '#c58f81',
+        hover: '#b57e70',
+        accentText: '#ffffff',
+        soft: 'rgba(197, 143, 129, 0.14)',
+        surface: '#fdfaf7',
+        surface2: '#f7efe9',
+        inputBg: '#f2e8e0',
+        text: '#433531',
+        muted: '#96837d',
+        border: 'rgba(197, 143, 129, 0.19)',
+        shadow: '0 16px 48px rgba(108, 68, 56, 0.10)',
+    },
+    lemon_cheese: {
+        label: '芝士柠檬',
+        dot: '#aba16f',
+        accent: '#a49a68',
+        hover: '#928858',
+        accentText: '#ffffff',
+        soft: 'rgba(164, 154, 104, 0.14)',
+        surface: '#fcfcf7',
+        surface2: '#f5f3e8',
+        inputBg: '#efece0',
+        text: '#3c3a2d',
+        muted: '#8c8875',
+        border: 'rgba(164, 154, 104, 0.19)',
+        shadow: '0 16px 48px rgba(84, 78, 46, 0.10)',
+    },
+    sea_salt_soda: {
+        label: '海盐苏打',
+        dot: '#7d97af',
+        accent: '#7892aa',
+        hover: '#668098',
+        accentText: '#ffffff',
+        soft: 'rgba(120, 146, 170, 0.14)',
+        surface: '#f8fbfd',
+        surface2: '#edf3f8',
+        inputBg: '#e6eef5',
+        text: '#2c3742',
+        muted: '#778796',
+        border: 'rgba(120, 146, 170, 0.18)',
+        shadow: '0 16px 48px rgba(42, 64, 86, 0.10)',
+    },
+    roasted_milk_tea: {
+        label: '焦糖烤奶',
+        dot: '#a8896f',
+        accent: '#a3846a',
+        hover: '#91735a',
+        accentText: '#ffffff',
+        soft: 'rgba(163, 132, 106, 0.14)',
+        surface: '#fbf8f4',
+        surface2: '#f4ece3',
+        inputBg: '#ede4d9',
+        text: '#3f332a',
+        muted: '#8f7f73',
+        border: 'rgba(163, 132, 106, 0.18)',
+        shadow: '0 16px 48px rgba(82, 60, 44, 0.10)',
     },
     mono_dark: {
-        label: '极简黑白',
-        dot: '#f4f4f5',
-        accent: '#f4f4f5',
-        hover: '#e4e4e7',
-        accentText: '#141416',
-        soft: 'rgba(244, 244, 245, 0.12)',
-        surface: '#141416',
-        surface2: '#1e1e22',
-        inputBg: '#232328',
-        text: '#f4f4f5',
-        muted: '#a1a1aa',
+        label: '柔雾夜黑',
+        dot: '#e4e4e7',
+        accent: '#e4e4e7',
+        hover: '#d4d4d8',
+        accentText: '#17171a',
+        soft: 'rgba(228, 228, 231, 0.12)',
+        surface: '#17171a',
+        surface2: '#212126',
+        inputBg: '#26262c',
+        text: '#ececef',
+        muted: '#9f9fa8',
         border: 'rgba(255, 255, 255, 0.10)',
-        shadow: '0 20px 56px rgba(0, 0, 0, 0.55)',
+        shadow: '0 20px 56px rgba(0, 0, 0, 0.50)',
     },
-    cream_milk: {
-        label: '燕麦奶白',
-        dot: '#5c5048',
-        accent: '#5c5048',
-        hover: '#473d36',
-        accentText: '#ffffff',
-        soft: 'rgba(92, 80, 72, 0.10)',
-        surface: '#faf8f5',
-        surface2: '#f2eee8',
-        inputBg: '#ece7df',
-        text: '#2f2925',
-        muted: '#857b73',
-        border: 'rgba(92, 80, 72, 0.13)',
-        shadow: '0 16px 48px rgba(60, 48, 38, 0.12)',
-    },
-    mist_blue: {
-        label: '雾蓝纯白',
-        dot: '#6e8eb5',
-        accent: '#6e8eb5',
-        hover: '#5a7aa1',
-        accentText: '#ffffff',
-        soft: 'rgba(110, 142, 181, 0.14)',
-        surface: '#fbfdff',
-        surface2: '#f2f6fb',
-        inputBg: '#ebf1f8',
-        text: '#222d3a',
-        muted: '#738499',
-        border: 'rgba(110, 142, 181, 0.18)',
-        shadow: '0 16px 48px rgba(34, 58, 88, 0.12)',
-    },
-    sage_white: {
-        label: '青瓷白',
-        dot: '#6f947e',
-        accent: '#6f947e',
-        hover: '#5c806b',
-        accentText: '#ffffff',
-        soft: 'rgba(111, 148, 126, 0.14)',
-        surface: '#fbfdfb',
-        surface2: '#f1f6f3',
-        inputBg: '#eaf1ec',
-        text: '#243029',
-        muted: '#74877c',
-        border: 'rgba(111, 148, 126, 0.18)',
-        shadow: '0 16px 48px rgba(36, 62, 47, 0.12)',
-    },
+};
+
+const LEGACY_THEME_MAP = {
+    pink_white: 'strawberry_milk',
+    cream_milk: 'oat_latte',
+    mist_blue: 'sea_salt_soda',
+    sage_white: 'matcha_milk',
 };
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -108,6 +175,7 @@ const DEFAULT_SETTINGS = Object.freeze({
         customAccent: '',
         extraTopPx: 0,
         viewMode: 'grid',
+        autoReloadAfterUpdate: true,
     },
 });
 
@@ -121,6 +189,7 @@ let editingThemeName = null;
 let previousThemeName = '';
 let batchMode = false;
 let searchTimer = null;
+let reloadScheduled = false;
 const selectedThemes = new Set();
 
 function $(id) {
@@ -162,7 +231,13 @@ function getSettings() {
         s.ui = structuredClone(DEFAULT_SETTINGS.ui);
     } else {
         s.ui = { ...DEFAULT_SETTINGS.ui, ...s.ui };
+        if (LEGACY_THEME_MAP[s.ui.themeKey]) {
+            s.ui.themeKey = LEGACY_THEME_MAP[s.ui.themeKey];
+        }
         if (!THEME_PRESETS[s.ui.themeKey]) s.ui.themeKey = 'mono_light';
+        if (typeof s.ui.autoReloadAfterUpdate !== 'boolean') {
+            s.ui.autoReloadAfterUpdate = true;
+        }
     }
     return s;
 }
@@ -198,7 +273,7 @@ function escapeHtml(str) {
 
 function hexToRgba(hex, alpha = 0.14) {
     const clean = hex.replace('#', '');
-    if (clean.length !== 6) return `rgba(24, 24, 27, ${alpha})`;
+    if (clean.length !== 6) return `rgba(43, 43, 47, ${alpha})`;
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
     const b = parseInt(clean.slice(4, 6), 16);
@@ -212,10 +287,60 @@ function getContrastText(hex) {
     const g = parseInt(clean.slice(2, 4), 16);
     const b = parseInt(clean.slice(4, 6), 16);
     const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-    return yiq >= 165 ? '#18181b' : '#ffffff';
+    return yiq >= 165 ? '#242427' : '#ffffff';
 }
 
-/* ---------- 极简主题色应用 ---------- */
+/* ---------- 扩展更新后自动刷新酒馆 ---------- */
+
+function reloadSillyTavernPage() {
+    window.location.reload();
+}
+
+function scheduleAutoReload() {
+    if (reloadScheduled) return;
+    reloadScheduled = true;
+    notify('检测到扩展已更新，即将自动刷新酒馆页面...', 'success');
+    setTimeout(() => {
+        reloadSillyTavernPage();
+    }, 1200);
+}
+
+function installExtensionUpdateAutoReload() {
+    if (window.__sttmAutoReloadHooked || typeof window.fetch !== 'function') return;
+    window.__sttmAutoReloadHooked = true;
+
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async function (...args) {
+        const res = await originalFetch(...args);
+        try {
+            const reqUrl = typeof args[0] === 'string'
+                ? args[0]
+                : (args[0] && typeof args[0].url === 'string' ? args[0].url : '');
+
+            if (res.ok && reqUrl.includes('/api/extensions/update') && getSettings().ui.autoReloadAfterUpdate) {
+                const cloned = res.clone();
+                const data = await cloned.json().catch(() => null);
+                // 若接口明确返回“已是最新 (isUpToDate: true)”则不无谓刷新
+                if (!data || data.isUpToDate !== true) {
+                    scheduleAutoReload();
+                }
+            }
+        } catch (err) {
+            console.warn('[ThemeManager] 监听扩展更新状态失败：', err);
+        }
+        return res;
+    };
+}
+
+function syncAutoReloadCheckboxes() {
+    const enabled = Boolean(getSettings().ui.autoReloadAfterUpdate);
+    const modalChk = $('sttm-auto-reload-chk');
+    if (modalChk) modalChk.checked = enabled;
+    const settingsChk = $('sttm-settings-auto-reload');
+    if (settingsChk) settingsChk.checked = enabled;
+}
+
+/* ---------- 淡色主题应用 ---------- */
 
 function applyUiAppearance() {
     if (!dialogEl) return;
@@ -636,9 +761,21 @@ function downloadJson(filename, obj) {
 
 function closeAllSubmodals() {
     editingThemeName = null;
+    setHidden($('sttm-import-backdrop'), true);
     setHidden($('sttm-cat-backdrop'), true);
     setHidden($('sttm-edit-backdrop'), true);
     setHidden($('sttm-appear-backdrop'), true);
+}
+
+/* ---------- 导入选择弹窗 ---------- */
+
+function openImportSubmodal() {
+    closeAllSubmodals();
+    setHidden($('sttm-import-backdrop'), false);
+}
+
+function closeImportSubmodal() {
+    setHidden($('sttm-import-backdrop'), true);
 }
 
 /* ---------- 分类管理 ---------- */
@@ -761,7 +898,7 @@ function compressImageFile(file, maxWidth = 480, quality = 0.78) {
     });
 }
 
-/* ---------- 插件主题色 ---------- */
+/* ---------- 配色与设置 ---------- */
 
 function renderPaletteGrid() {
     const { ui } = getSettings();
@@ -784,6 +921,7 @@ function openAppearanceSubmodal() {
     $('sttm-custom-color').value = ui.customAccent || activePreset.accent;
     $('sttm-offset-range').value = String(ui.extraTopPx || 0);
     $('sttm-offset-val').textContent = `${ui.extraTopPx || 0}px`;
+    syncAutoReloadCheckboxes();
 
     setHidden($('sttm-appear-backdrop'), false);
 }
@@ -792,11 +930,12 @@ function closeAppearanceSubmodal() {
     setHidden($('sttm-appear-backdrop'), true);
 }
 
-/* ---------- 批量导入 ---------- */
+/* ---------- 单个 / 批量导入 ---------- */
 
-async function handleBatchImportFiles(fileList) {
+async function handleImportFiles(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
+    closeImportSubmodal();
     let successCount = 0;
     const errors = [];
 
@@ -842,8 +981,9 @@ function buildModalDom() {
         <div class="sttm-action-strip">
             <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm sttm-hidden" hidden>撤回上个主题</button>
             <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
-            <input type="file" id="sttm-file-import" class="sttm-hidden" hidden accept=".json,application/json" multiple />
-            <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色主题</button>
+            <input type="file" id="sttm-file-import-single" class="sttm-hidden" hidden accept=".json,application/json" />
+            <input type="file" id="sttm-file-import-multi" class="sttm-hidden" hidden accept=".json,application/json" multiple />
+            <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色与设置</button>
             <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
             <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表视图</button>
             <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新</button>
@@ -875,6 +1015,21 @@ function buildModalDom() {
 
         <div class="sttm-body">
             <div id="sttm-grid" class="sttm-grid"></div>
+        </div>
+
+        <!-- 导入方式选择 -->
+        <div id="sttm-import-backdrop" class="sttm-submodal-backdrop sttm-hidden" hidden>
+            <div class="sttm-submodal">
+                <h3>导入美化 JSON</h3>
+                <div class="sttm-help">选择要导入单个美化文件，还是一次性勾选多个 JSON 文件批量导入。</div>
+                <div class="sttm-import-options">
+                    <button type="button" id="sttm-btn-import-single" class="sttm-btn sttm-btn-primary sttm-import-opt-btn">导入单个美化</button>
+                    <button type="button" id="sttm-btn-import-multi" class="sttm-btn sttm-import-opt-btn">批量导入多个美化</button>
+                </div>
+                <div class="sttm-row" style="justify-content:flex-end;">
+                    <button type="button" id="sttm-import-close" class="sttm-btn">取消</button>
+                </div>
+            </div>
         </div>
 
         <!-- 分类管理 -->
@@ -933,12 +1088,12 @@ function buildModalDom() {
             </div>
         </div>
 
-        <!-- 配色主题 -->
+        <!-- 配色与设置 -->
         <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden" hidden>
             <div class="sttm-submodal">
-                <h3>配色主题</h3>
+                <h3>配色与设置</h3>
                 <div class="sttm-field">
-                    <label>简约纯色方案</label>
+                    <label>自然淡色 / 食物系配色</label>
                     <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
                 </div>
                 <div class="sttm-field">
@@ -952,6 +1107,16 @@ function buildModalDom() {
                     <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
                     <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
                     <div class="sttm-help">如遇挖孔屏状态栏贴顶，向右微调即可下移标题栏。</div>
+                </div>
+                <div class="sttm-field sttm-setting-box">
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-auto-reload-chk" />
+                        <span>更新扩展后自动刷新酒馆页面</span>
+                    </label>
+                    <div class="sttm-help">在酒馆扩展管理里点击更新完成后，自动刷新生效，不用退出重进。</div>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-reload-now" class="sttm-btn sttm-btn-sm">立即刷新酒馆页面</button>
+                    </div>
                 </div>
                 <div class="sttm-row" style="justify-content:flex-end;">
                     <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
@@ -967,7 +1132,8 @@ function buildModalDom() {
     setHidden($('sttm-batch-bar'), true);
     setHidden($('sttm-btn-undo'), true);
     setHidden($('sttm-tag-bar'), true);
-    setHidden($('sttm-file-import'), true);
+    setHidden($('sttm-file-import-single'), true);
+    setHidden($('sttm-file-import-multi'), true);
     setHidden($('sttm-file-img'), true);
 
     const presetContainer = $('sttm-preset-tags');
@@ -1034,11 +1200,24 @@ function buildModalDom() {
     $('sttm-btn-undo').addEventListener('click', () => {
         if (previousThemeName) applyThemeByName(previousThemeName, true);
     });
-    $('sttm-btn-import').addEventListener('click', () => $('sttm-file-import').click());
-    $('sttm-file-import').addEventListener('change', async (e) => {
-        await handleBatchImportFiles(e.target.files);
+
+    // 导入选择：单个 / 多个
+    $('sttm-btn-import').addEventListener('click', openImportSubmodal);
+    $('sttm-import-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-import-backdrop') closeImportSubmodal();
+    });
+    $('sttm-import-close').addEventListener('click', closeImportSubmodal);
+    $('sttm-btn-import-single').addEventListener('click', () => $('sttm-file-import-single').click());
+    $('sttm-btn-import-multi').addEventListener('click', () => $('sttm-file-import-multi').click());
+    $('sttm-file-import-single').addEventListener('change', async (e) => {
+        await handleImportFiles(e.target.files);
         e.target.value = '';
     });
+    $('sttm-file-import-multi').addEventListener('change', async (e) => {
+        await handleImportFiles(e.target.files);
+        e.target.value = '';
+    });
+
     $('sttm-btn-batch').addEventListener('click', () => {
         batchMode = !batchMode;
         if (!batchMode) selectedThemes.clear();
@@ -1220,6 +1399,14 @@ function buildModalDom() {
         saveSettings();
         applyUiAppearance();
     });
+    $('sttm-auto-reload-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.autoReloadAfterUpdate = Boolean(e.target.checked);
+        saveSettings();
+        syncAutoReloadCheckboxes();
+        notify(s.ui.autoReloadAfterUpdate ? '已开启更新后自动刷新' : '已关闭更新后自动刷新', 'info');
+    });
+    $('sttm-btn-reload-now').addEventListener('click', reloadSillyTavernPage);
 }
 
 async function refreshAll() {
@@ -1263,16 +1450,29 @@ function mountEntryPoints() {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
-                <p style="font-size:12px; opacity:0.8; margin:6px 0 10px;">
-                    原生顶层全屏管理本地美化 JSON，支持分类、标签、配色预览与白黑/粉白等极简配色。
+                <p style="font-size:12px; opacity:0.8; margin:6px 0 8px;">
+                    原生顶层全屏管理本地美化 JSON，支持单个/批量导入、分类标签、10 套自然淡色/食物系配色与扩展更新后自动刷新。
                 </p>
-                <div style="display:flex; gap:8px;">
+                <label class="checkbox_label" style="margin:6px 0 10px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                    <input type="checkbox" id="sttm-settings-auto-reload" />
+                    <span>更新扩展后自动刷新酒馆页面</span>
+                </label>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
                     <button type="button" id="sttm-open-from-settings" class="menu_button">打开美化管理器</button>
+                    <button type="button" id="sttm-reload-from-settings" class="menu_button">立即刷新酒馆</button>
                 </div>
             </div>
         `;
         settingsContainer.appendChild(block);
         block.querySelector('#sttm-open-from-settings')?.addEventListener('click', openManager);
+        block.querySelector('#sttm-reload-from-settings')?.addEventListener('click', reloadSillyTavernPage);
+        block.querySelector('#sttm-settings-auto-reload')?.addEventListener('change', (e) => {
+            const s = getSettings();
+            s.ui.autoReloadAfterUpdate = Boolean(e.target.checked);
+            saveSettings();
+            syncAutoReloadCheckboxes();
+        });
+        syncAutoReloadCheckboxes();
     }
 
     const extMenu = document.getElementById('extensionsMenu');
@@ -1298,9 +1498,11 @@ function mountEntryPoints() {
 }
 
 function initExtension() {
+    installExtensionUpdateAutoReload();
     mountEntryPoints();
     buildModalDom();
     applyUiAppearance();
+    syncAutoReloadCheckboxes();
 
     const ctx = getContextSafe();
     const { eventSource, event_types } = ctx;
