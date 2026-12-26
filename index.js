@@ -279,9 +279,13 @@ const LEGACY_THEME_MAP = {
     roasted_milk_tea: 'pearl_milk_tea',
 };
 
+const META_BUNDLE_FILENAME = '_sttm_meta.json';
+const MAX_RECENT_THEMES = 8;
+
 const DEFAULT_SETTINGS = Object.freeze({
     categories: ['日间浅色', '夜间深色', '阅读向', '特效/状态栏'],
     meta: {},
+    recentThemes: [],
     ui: {
         themeKey: 'mono_light',
         customAccent: '',
@@ -369,6 +373,7 @@ function getSettings() {
     const s = extSettings[MODULE_NAME];
     if (!Array.isArray(s.categories)) s.categories = [...DEFAULT_SETTINGS.categories];
     if (!s.meta || typeof s.meta !== 'object') s.meta = {};
+    if (!Array.isArray(s.recentThemes)) s.recentThemes = [];
     if (!s.ui || typeof s.ui !== 'object') {
         s.ui = structuredClone(DEFAULT_SETTINGS.ui);
     } else {
@@ -997,10 +1002,60 @@ function exportThemesAsZip(themeItems, zipFilename) {
         notify('没有可导出的完整美化 JSON 数据', 'warning');
         return 0;
     }
+    // 顺带打包所选美化的整理记录（分类、作者、收藏、标签、备注）以便换机一键还原
+    const settings = getSettings();
+    const exportedMeta = {};
+    for (const item of themeItems) {
+        if (item?.name && settings.meta[item.name]) {
+            exportedMeta[item.name] = settings.meta[item.name];
+        }
+    }
+    entries.push({
+        name: META_BUNDLE_FILENAME,
+        data: JSON.stringify({
+            type: 'sttm_meta',
+            version: 1,
+            categories: settings.categories || [],
+            meta: exportedMeta,
+        }, null, 2),
+    });
+
     const zipBytes = createZipUint8Array(entries);
     const blob = new Blob([zipBytes], { type: 'application/zip' });
     downloadBlob(zipFilename, blob);
-    return entries.length;
+    return entries.length - 1;
+}
+
+function restoreImportedMetaBundle(bundleObj) {
+    if (!bundleObj || bundleObj.type !== 'sttm_meta') return 0;
+    const settings = getSettings();
+    if (Array.isArray(bundleObj.categories)) {
+        for (const cat of bundleObj.categories) {
+            if (typeof cat === 'string' && cat.trim() && !settings.categories.includes(cat.trim())) {
+                settings.categories.push(cat.trim());
+            }
+        }
+    }
+    let restored = 0;
+    if (bundleObj.meta && typeof bundleObj.meta === 'object') {
+        for (const [name, raw] of Object.entries(bundleObj.meta)) {
+            if (!name || !raw || typeof raw !== 'object') continue;
+            const current = getThemeMeta(name);
+            settings.meta[name] = {
+                ...current,
+                favorite: typeof raw.favorite === 'boolean' ? raw.favorite : current.favorite,
+                author: typeof raw.author === 'string' ? raw.author : current.author,
+                category: typeof raw.category === 'string' ? raw.category : current.category,
+                tags: Array.isArray(raw.tags) ? raw.tags.filter(Boolean) : current.tags,
+                note: typeof raw.note === 'string' ? raw.note : current.note,
+                preview: typeof raw.preview === 'string' ? raw.preview : current.preview,
+                updatedAt: Date.now(),
+            };
+            restored++;
+        }
+    }
+    saveSettings();
+    return restored;
 }
 
 /* ---------- 扩展更新后自动刷新酒馆 ---------- */
@@ -1121,19 +1176,26 @@ function applyUiAppearance() {
 /* ---------- 分区切换：美化 / 功能 ---------- */
 
 function switchTab(tabName) {
-    activeTab = tabName === 'settings' ? 'settings' : 'themes';
+    const nextTab = tabName === 'settings' ? 'settings' : 'themes';
+    if (activeTab === nextTab && $('sttm-pane-themes') && !$('sttm-pane-themes').classList.contains('sttm-pane-inactive') === (nextTab === 'themes')) {
+        return;
+    }
+    activeTab = nextTab;
     const isThemes = activeTab === 'themes';
 
-    setHidden($('sttm-pane-themes'), !isThemes);
-    setHidden($('sttm-pane-settings'), isThemes);
+    const themesPane = $('sttm-pane-themes');
+    const settingsPane = $('sttm-pane-settings');
+    if (themesPane) {
+        themesPane.classList.toggle('sttm-pane-inactive', !isThemes);
+        themesPane.setAttribute('aria-hidden', String(!isThemes));
+    }
+    if (settingsPane) {
+        settingsPane.classList.toggle('sttm-pane-inactive', isThemes);
+        settingsPane.setAttribute('aria-hidden', String(isThemes));
+    }
 
     $('sttm-tab-themes')?.classList.toggle('active', isThemes);
     $('sttm-tab-settings')?.classList.toggle('active', !isThemes);
-
-    if (!isThemes) {
-        renderPaletteGrid();
-        syncSettingsControls();
-    }
 }
 
 /* ---------- 酒馆主题读写与可靠应用 ---------- */
@@ -1226,6 +1288,7 @@ async function applyThemeByName(themeName, isUndo = false) {
         previousThemeName = current;
         updateUndoButton();
     }
+    recordRecentTheme(themeName);
 
     const themeObj = cachedThemes.find(t => t.name === themeName);
     const hasCssImport = typeof themeObj?.custom_css === 'string' && /@import/i.test(themeObj.custom_css);
@@ -1293,6 +1356,35 @@ function updateUndoButton() {
     if (!btn) return;
     setHidden(btn, !previousThemeName);
     if (previousThemeName) btn.title = `切回上一个主题：${previousThemeName}`;
+}
+
+function recordRecentTheme(themeName) {
+    if (!themeName) return;
+    const settings = getSettings();
+    const next = [themeName, ...settings.recentThemes.filter(n => n !== themeName)].slice(0, MAX_RECENT_THEMES);
+    settings.recentThemes = next;
+    saveSettings();
+    renderRecentBar();
+}
+
+function renderRecentBar() {
+    const bar = $('sttm-recent-bar');
+    if (!bar) return;
+    const settings = getSettings();
+    const installedSet = new Set(cachedThemes.map(t => t.name));
+    const validRecent = (settings.recentThemes || []).filter(n => installedSet.has(n));
+    if (!validRecent.length) {
+        bar.innerHTML = '';
+        setHidden(bar, true);
+        return;
+    }
+    const activeName = getActiveThemeName();
+    setHidden(bar, false);
+    bar.innerHTML = `<span class="sttm-recent-label">最近用过：</span>` + validRecent.map(name => `
+        <button type="button" class="sttm-chip sttm-chip-sub sttm-recent-chip ${name === activeName ? 'active' : ''}" data-recent-theme="${escapeHtml(name)}" title="${escapeHtml(name)}">
+            ${escapeHtml(name)}
+        </button>
+    `).join('');
 }
 
 async function saveThemeToServer(themeObj) {
@@ -1398,30 +1490,39 @@ function renderFilterBars() {
 
 function getFilteredThemes() {
     const q = searchQuery.trim().toLowerCase();
+    const metaMap = getSettings().meta || {};
+    const catTarget = activeCategory.startsWith('cat:') ? activeCategory.slice(4) : '';
     const list = cachedThemes.filter(theme => {
-        const meta = getThemeMeta(theme.name);
-        if (activeCategory === 'fav' && !meta.favorite) return false;
-        if (activeCategory === 'uncategorized' && meta.category) return false;
-        if (activeCategory.startsWith('cat:') && meta.category !== activeCategory.slice(4)) return false;
-        if (activeTag && !meta.tags.includes(activeTag)) return false;
+        const raw = metaMap[theme.name];
+        const fav = Boolean(raw?.favorite);
+        const cat = typeof raw?.category === 'string' ? raw.category : '';
+        const tags = Array.isArray(raw?.tags) ? raw.tags : [];
+        if (activeCategory === 'fav' && !fav) return false;
+        if (activeCategory === 'uncategorized' && cat) return false;
+        if (catTarget && cat !== catTarget) return false;
+        if (activeTag && !tags.includes(activeTag)) return false;
 
         if (q) {
-            const haystack = [theme.name, meta.author, meta.category, meta.note, ...meta.tags].join(' ').toLowerCase();
+            const author = typeof raw?.author === 'string' ? raw.author : '';
+            const note = typeof raw?.note === 'string' ? raw.note : '';
+            const haystack = `${theme.name} ${author} ${cat} ${note} ${tags.join(' ')}`.toLowerCase();
             if (!haystack.includes(q)) return false;
         }
         return true;
     });
 
-    list.sort((a, b) => {
-        const ma = getThemeMeta(a.name);
-        const mb = getThemeMeta(b.name);
-        if (sortMode === 'fav_first') {
-            if (ma.favorite !== mb.favorite) return ma.favorite ? -1 : 1;
+    if (sortMode === 'fav_first') {
+        list.sort((a, b) => {
+            const fa = Boolean(metaMap[a.name]?.favorite);
+            const fb = Boolean(metaMap[b.name]?.favorite);
+            if (fa !== fb) return fa ? -1 : 1;
             return a.name.localeCompare(b.name, 'zh-CN');
-        }
-        if (sortMode === 'name_desc') return b.name.localeCompare(a.name, 'zh-CN');
-        return a.name.localeCompare(b.name, 'zh-CN');
-    });
+        });
+    } else if (sortMode === 'name_desc') {
+        list.sort((a, b) => b.name.localeCompare(a.name, 'zh-CN'));
+    } else {
+        list.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    }
     return list;
 }
 
@@ -1482,7 +1583,7 @@ function buildCardHtml(theme, activeName) {
                     <div class="sttm-card-name" title="${escapeHtml(theme.name)}">${escapeHtml(theme.name)}</div>
                     ${meta.category ? `<span class="sttm-cat-badge">${escapeHtml(meta.category)}</span>` : ''}
                 </div>
-                ${meta.author ? `<div class="sttm-card-author" title="作者：${escapeHtml(meta.author)}">作者：${escapeHtml(meta.author)}</div>` : ''}
+                ${meta.author ? `<div class="sttm-card-author" data-action="filter-author" data-author="${escapeHtml(meta.author)}" title="点击筛选作者：${escapeHtml(meta.author)}">作者：${escapeHtml(meta.author)}</div>` : ''}
                 ${tagsHtml ? `<div class="sttm-card-tags">${tagsHtml}</div>` : ''}
                 <div class="sttm-card-note" title="${escapeHtml(meta.note)}">${escapeHtml(meta.note || '暂无备注')}</div>
                 <div class="sttm-card-actions">
@@ -1613,8 +1714,30 @@ async function handleGridClick(e) {
         return;
     }
 
+    if (action === 'filter-author') {
+        e.stopPropagation();
+        const authorName = actionEl.dataset.author || '';
+        if (!authorName) return;
+        activeCategory = 'all';
+        activeTag = '';
+        searchQuery = authorName;
+        const searchInput = $('sttm-search');
+        if (searchInput) searchInput.value = authorName;
+        setHidden($('sttm-search-clear'), false);
+        renderFilterBars();
+        renderGrid(true);
+        notify(`已筛选作者：${authorName}`, 'info');
+        return;
+    }
+
     if (action === 'preview') {
-        if (batchMode) toggleSelect();
+        if (batchMode) {
+            toggleSelect();
+        } else {
+            const { ui } = getSettings();
+            const coverUrl = ui.showCustomCovers ? getEffectiveCoverUrl(themeName, getThemeMeta(themeName)) : '';
+            if (coverUrl) openCoverLightbox(coverUrl, themeName);
+        }
         return;
     }
 
@@ -1657,12 +1780,27 @@ async function handleGridClick(e) {
 
 /* ---------- 子弹窗互斥控制 ---------- */
 
+function openCoverLightbox(url, caption) {
+    const img = $('sttm-lightbox-img');
+    const cap = $('sttm-lightbox-caption');
+    if (img) img.src = url;
+    if (cap) cap.textContent = caption || '';
+    setHidden($('sttm-lightbox-backdrop'), false);
+}
+
+function closeCoverLightbox() {
+    setHidden($('sttm-lightbox-backdrop'), true);
+    const img = $('sttm-lightbox-img');
+    if (img) img.removeAttribute('src');
+}
+
 function closeAllSubmodals() {
     editingThemeName = null;
     editingPendingCoverDataUrl = null;
     setHidden($('sttm-import-backdrop'), true);
     setHidden($('sttm-cat-backdrop'), true);
     setHidden($('sttm-edit-backdrop'), true);
+    closeCoverLightbox();
 }
 
 /* ---------- 导入选择弹窗 ---------- */
@@ -1816,12 +1954,18 @@ function renderPaletteGrid() {
     const { ui } = getSettings();
     const paletteGrid = $('sttm-palette-grid');
     if (!paletteGrid) return;
-    paletteGrid.innerHTML = Object.entries(THEME_PRESETS).map(([key, p]) => `
-        <button type="button" class="sttm-palette-item ${ui.themeKey === key && !ui.customAccent ? 'active' : ''}" data-theme-key="${key}">
-            <span class="sttm-palette-dot" style="background:${p.dot};"></span>
-            <span>${p.label}</span>
-        </button>
-    `).join('');
+    if (!paletteGrid.childElementCount) {
+        paletteGrid.innerHTML = Object.entries(THEME_PRESETS).map(([key, p]) => `
+            <button type="button" class="sttm-palette-item" data-theme-key="${key}">
+                <span class="sttm-palette-dot" style="background:${p.dot};"></span>
+                <span>${p.label}</span>
+            </button>
+        `).join('');
+    }
+    const activeKey = ui.customAccent ? '' : ui.themeKey;
+    for (const btn of paletteGrid.children) {
+        btn.classList.toggle('active', btn.dataset.themeKey === activeKey);
+    }
 }
 
 /* ---------- 单个 / 批量导入（支持 JSON 与 ZIP） ---------- */
@@ -1846,6 +1990,7 @@ async function handleImportFiles(fileList) {
     notify(`正在导入 ${files.length} 个文件，请稍候...`, 'info');
 
     let successCount = 0;
+    let restoredMetaCount = 0;
     const errors = [];
 
     for (const file of files) {
@@ -1857,11 +2002,28 @@ async function handleImportFiles(fileList) {
                     errors.push(`${file.name}: 压缩包内未找到 .json 文件`);
                     continue;
                 }
+                let metaEntry = null;
                 for (const entry of jsonEntries) {
+                    if (entry.name.toLowerCase() === META_BUNDLE_FILENAME) {
+                        metaEntry = entry;
+                        continue;
+                    }
                     try {
+                        const probe = JSON.parse(entry.text);
+                        if (probe && !Array.isArray(probe) && probe.type === 'sttm_meta') {
+                            metaEntry = entry;
+                            continue;
+                        }
                         successCount += await importJsonText(entry.text, entry.name);
                     } catch (err) {
                         errors.push(`${entry.name}: ${err.message}`);
+                    }
+                }
+                if (metaEntry) {
+                    try {
+                        restoredMetaCount += restoreImportedMetaBundle(JSON.parse(metaEntry.text));
+                    } catch (err) {
+                        console.warn('[ThemeManager] 还原整理记录失败：', err);
                     }
                 }
             } else {
@@ -1873,7 +2035,8 @@ async function handleImportFiles(fileList) {
     }
 
     await refreshAll(true);
-    if (successCount > 0) notify(`成功导入 ${successCount} 个美化主题`, 'success');
+    if (successCount > 0) notify(`成功导入 ${successCount} 个美化主题${restoredMetaCount > 0 ? `，并还原 ${restoredMetaCount} 条整理记录` : ''}`, 'success');
+    else if (restoredMetaCount > 0) notify(`已还原 ${restoredMetaCount} 条整理记录`, 'success');
     if (errors.length > 0) notify(`部分导入失败：${errors.slice(0, 3).join('；')}${errors.length > 3 ? ` 等 ${errors.length} 项` : ''}`, 'warning');
 }
 
@@ -1906,6 +2069,7 @@ function buildModalDom() {
             </div>
         </div>
 
+        <div class="sttm-pane-stack">
         <!-- 分区一：美化 -->
         <div id="sttm-pane-themes" class="sttm-pane">
             <div id="sttm-current-banner" class="sttm-current-banner">
@@ -1928,6 +2092,8 @@ function buildModalDom() {
                 <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新列表</button>
             </div>
 
+            <div id="sttm-recent-bar" class="sttm-recent-bar sttm-hidden" hidden></div>
+
             <div class="sttm-toolbar">
                 <div class="sttm-search-row">
                     <div class="sttm-search-wrap">
@@ -1948,10 +2114,12 @@ function buildModalDom() {
                 <span id="sttm-batch-info">已选 0 个</span>
                 <div class="sttm-row">
                     <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
+                    <button type="button" id="sttm-batch-author" class="sttm-btn sttm-btn-sm">设作者</button>
                     <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
                     <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
                     <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm sttm-btn-primary">打包 ZIP</button>
                     <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
+                    <button type="button" id="sttm-batch-exit" class="sttm-btn sttm-btn-sm">退出</button>
                 </div>
             </div>
 
@@ -1964,7 +2132,7 @@ function buildModalDom() {
         </div>
 
         <!-- 分区二：功能 -->
-        <div id="sttm-pane-settings" class="sttm-pane sttm-settings-pane sttm-hidden" hidden>
+        <div id="sttm-pane-settings" class="sttm-pane sttm-settings-pane sttm-pane-inactive" aria-hidden="true">
             <div class="sttm-settings-inner">
                 <div class="sttm-setting-card">
                     <div class="sttm-setting-card-title">检查更新（${VERSION_LABEL}）</div>
@@ -2020,7 +2188,7 @@ function buildModalDom() {
 
                 <div class="sttm-setting-card">
                     <div class="sttm-setting-card-title">批量迁移（导入 / 导出 ZIP）</div>
-                    <div class="sttm-help">方便换设备或整理时成批搬家；导出为标准 ZIP 压缩包，也可直接一键导回。</div>
+                    <div class="sttm-help">方便换设备或整理时成批搬家；导出 ZIP 时会自动附带作者、分类、收藏与备注记录，导回时原样还原。</div>
                     <div class="sttm-row">
                         <button type="button" id="sttm-btn-export-all-zip" class="sttm-btn sttm-btn-primary">导出全部美化 (ZIP)</button>
                         <button type="button" id="sttm-btn-settings-import" class="sttm-btn">批量导入 JSON / ZIP</button>
@@ -2049,6 +2217,7 @@ function buildModalDom() {
                     </div>
                 </div>
             </div>
+        </div>
         </div>
 
         <!-- 导入方式选择 -->
@@ -2128,16 +2297,23 @@ function buildModalDom() {
                 </div>
             </div>
         </div>
+
+        <!-- 封面大图预览 -->
+        <div id="sttm-lightbox-backdrop" class="sttm-lightbox-backdrop sttm-hidden" hidden>
+            <img id="sttm-lightbox-img" class="sttm-lightbox-img" alt="封面大图预览" />
+            <div id="sttm-lightbox-caption" class="sttm-lightbox-caption"></div>
+        </div>
     `;
 
     document.body.appendChild(dialogEl);
 
     // 初始强制隐藏所有默认不可见元素
     closeAllSubmodals();
-    setHidden($('sttm-pane-settings'), true);
+    renderPaletteGrid();
     setHidden($('sttm-batch-bar'), true);
     setHidden($('sttm-btn-undo'), true);
     setHidden($('sttm-tag-bar'), true);
+    setHidden($('sttm-recent-bar'), true);
     setHidden($('sttm-search-clear'), true);
     setHidden($('sttm-load-more'), true);
     setHidden($('sttm-btn-top'), true);
@@ -2227,6 +2403,15 @@ function buildModalDom() {
         renderFilterBars();
         renderGrid(true);
     });
+
+    $('sttm-recent-bar').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-recent-theme]');
+        if (!btn) return;
+        const name = btn.dataset.recentTheme;
+        if (name) await applyThemeByName(name);
+    });
+
+    $('sttm-lightbox-backdrop').addEventListener('click', closeCoverLightbox);
 
     $('sttm-palette-grid').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-theme-key]');
@@ -2377,6 +2562,20 @@ function buildModalDom() {
         const allSelected = list.length > 0 && list.every(t => selectedThemes.has(t.name));
         if (allSelected) list.forEach(t => selectedThemes.delete(t.name));
         else list.forEach(t => selectedThemes.add(t.name));
+        renderGrid(false);
+    });
+    $('sttm-batch-author').addEventListener('click', () => {
+        if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
+        const input = prompt('输入要批量设置的作者名（留空则清空作者）：');
+        if (input === null) return;
+        const clean = input.trim();
+        selectedThemes.forEach(name => updateThemeMeta(name, { author: clean }));
+        renderGrid(false);
+        notify(clean ? `已为 ${selectedThemes.size} 个主题设置作者：${clean}` : `已清空 ${selectedThemes.size} 个主题的作者`, 'success');
+    });
+    $('sttm-batch-exit').addEventListener('click', () => {
+        batchMode = false;
+        selectedThemes.clear();
         renderGrid(false);
     });
     $('sttm-batch-cat').addEventListener('click', () => {
@@ -2535,6 +2734,7 @@ function buildModalDom() {
 
 async function refreshAll(resetScroll = true) {
     await fetchInstalledThemes();
+    renderRecentBar();
     renderFilterBars();
     renderGrid(resetScroll);
     updateFloatingPill();
@@ -2554,10 +2754,12 @@ async function openManager() {
         }
     }
     if (cachedThemes.length > 0) {
+        renderRecentBar();
         renderFilterBars();
         renderGrid(false);
         fetchInstalledThemes().then(() => {
             if (dialogEl?.open) {
+                renderRecentBar();
                 renderFilterBars();
                 renderGrid(false);
             }

@@ -898,12 +898,34 @@ dialog#sttm-dialog::backdrop {
     font-weight: 600 !important;
 }
 
-#sttm-dialog .sttm-pane {
-    display: flex !important;
-    flex-direction: column !important;
+#sttm-dialog .sttm-pane-stack {
+    position: relative !important;
     flex: 1 !important;
     min-height: 0 !important;
     overflow: hidden !important;
+    background: var(--sttm-surface) !important;
+}
+
+#sttm-dialog .sttm-pane {
+    position: absolute !important;
+    inset: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    background: var(--sttm-surface) !important;
+    contain: layout style paint !important;
+    z-index: 2 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+}
+
+#sttm-dialog .sttm-pane.sttm-pane-inactive {
+    z-index: 0 !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
 
 #sttm-dialog .sttm-settings-pane {
@@ -943,9 +965,8 @@ dialog#sttm-dialog::backdrop {
     to { opacity: 1; transform: translateY(0); }
 }
 
-#sttm-dialog .sttm-pane:not(.sttm-hidden),
 #sttm-dialog .sttm-submodal {
-    animation: sttmFadeIn 0.16s ease-out !important;
+    animation: sttmFadeIn 0.14s ease-out !important;
 }
 
 #sttm-dialog .sttm-btn,
@@ -1209,6 +1230,81 @@ dialog#sttm-dialog::backdrop {
     transform: rotate(45deg) translate(-0.5px, -1px) !important;
 }
 
+
+/* 最近用过快捷胶囊条 */
+#sttm-dialog .sttm-recent-bar {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 0 16px 8px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch !important;
+    flex-shrink: 0 !important;
+    background: var(--sttm-surface) !important;
+}
+
+#sttm-dialog .sttm-recent-bar::-webkit-scrollbar {
+    display: none !important;
+}
+
+#sttm-dialog .sttm-recent-label {
+    font-size: 11px !important;
+    color: var(--sttm-text-muted) !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+#sttm-dialog .sttm-recent-chip {
+    max-width: 150px !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* 可点击作者名 */
+#sttm-dialog .sttm-card-author {
+    cursor: pointer !important;
+    display: inline-block !important;
+    max-width: 100% !important;
+    text-decoration: underline dotted var(--sttm-border) !important;
+    text-underline-offset: 2px !important;
+}
+
+/* 自定义封面大图预览浮层 */
+#sttm-dialog .sttm-lightbox-backdrop {
+    position: absolute !important;
+    inset: 0 !important;
+    background: rgba(12, 14, 18, 0.84) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 12px !important;
+    padding: 20px !important;
+    z-index: 45 !important;
+    cursor: zoom-out !important;
+}
+
+#sttm-dialog .sttm-lightbox-img {
+    max-width: 100% !important;
+    max-height: 78vh !important;
+    border-radius: 16px !important;
+    object-fit: contain !important;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45) !important;
+    background: #141417 !important;
+}
+
+#sttm-dialog .sttm-lightbox-caption {
+    color: rgba(255, 255, 255, 0.92) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    text-align: center !important;
+    max-width: 90% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
 dialog#sttm-dialog .sttm-hidden,
 dialog#sttm-dialog [hidden],
@@ -1219,7 +1315,9 @@ dialog#sttm-dialog .sttm-btn.sttm-hidden,
 dialog#sttm-dialog .sttm-pane.sttm-hidden,
 dialog#sttm-dialog .sttm-search-clear.sttm-hidden,
 dialog#sttm-dialog .sttm-load-more.sttm-hidden,
-dialog#sttm-dialog .sttm-update-status.sttm-hidden {
+dialog#sttm-dialog .sttm-update-status.sttm-hidden,
+dialog#sttm-dialog .sttm-recent-bar.sttm-hidden,
+dialog#sttm-dialog .sttm-lightbox-backdrop.sttm-hidden {
     display: none !important;
     visibility: hidden !important;
     pointer-events: none !important;
