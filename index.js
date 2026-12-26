@@ -1,10 +1,12 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v2.1.0
- * 优化：700+ 主题分批极速渲染 + 收藏/多选原地局部更新不卡顿不跳滚 + 按钮触控手感与搜索一键清空 + 回到顶部 + 避免重复触发 change
+/* 抹茶美化管理 (Matcha Theme Manager) v0.1
+ * 新增：浅色/深色自动明暗筛选 + 卡片自定义截图封面（IndexedDB 本地独立存储与显示开关）+ 批量导出/导入 ZIP 压缩包 + 6 套咖啡/奶茶系淡雅配色
  */
 
 const MODULE_NAME = 'st_theme_manager';
-const VERSION_LABEL = 'v2.1';
+const VERSION_LABEL = 'v0.1';
 const PAGE_SIZE = 36;
+const COVER_DB_NAME = 'sttm_covers_db';
+const COVER_STORE_NAME = 'covers';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
@@ -52,6 +54,111 @@ const THEME_PRESETS = {
         muted: '#8d8176',
         border: 'rgba(140, 122, 107, 0.16)',
         shadow: '0 16px 48px rgba(72, 58, 46, 0.10)',
+    },
+    pearl_milk_tea: {
+        label: '珍珠奶茶',
+        dot: '#b5957a',
+        accent: '#b08f73',
+        hover: '#9d7d62',
+        accentText: '#ffffff',
+        soft: 'rgba(176, 143, 115, 0.14)',
+        surface: '#fcf9f4',
+        surface2: '#f4ece2',
+        inputBg: '#eee4d7',
+        text: '#42352b',
+        muted: '#938172',
+        border: 'rgba(176, 143, 115, 0.19)',
+        shadow: '0 16px 48px rgba(86, 62, 42, 0.10)',
+    },
+    iced_americano: {
+        label: '冰美式',
+        dot: '#7a6559',
+        accent: '#766155',
+        hover: '#645146',
+        accentText: '#ffffff',
+        soft: 'rgba(118, 97, 85, 0.13)',
+        surface: '#f8f6f4',
+        surface2: '#efeae5',
+        inputBg: '#e8e2dc',
+        text: '#332924',
+        muted: '#82746c',
+        border: 'rgba(118, 97, 85, 0.17)',
+        shadow: '0 16px 48px rgba(58, 44, 36, 0.11)',
+    },
+    coconut_latte: {
+        label: '生椰拿铁',
+        dot: '#9e8b79',
+        accent: '#988573',
+        hover: '#867463',
+        accentText: '#ffffff',
+        soft: 'rgba(152, 133, 115, 0.13)',
+        surface: '#fbfaf6',
+        surface2: '#f3efe7',
+        inputBg: '#ece7dd',
+        text: '#3b342d',
+        muted: '#8d8377',
+        border: 'rgba(152, 133, 115, 0.17)',
+        shadow: '0 16px 48px rgba(72, 60, 48, 0.10)',
+    },
+    mocha_cocoa: {
+        label: '摩卡可可',
+        dot: '#8d7269',
+        accent: '#876c63',
+        hover: '#755c54',
+        accentText: '#ffffff',
+        soft: 'rgba(135, 108, 99, 0.13)',
+        surface: '#faf7f6',
+        surface2: '#f2eae7',
+        inputBg: '#ebe1dd',
+        text: '#3b2f2c',
+        muted: '#8c7a74',
+        border: 'rgba(135, 108, 99, 0.18)',
+        shadow: '0 16px 48px rgba(72, 52, 46, 0.10)',
+    },
+    black_tea_cream: {
+        label: '红茶奶霜',
+        dot: '#b38977',
+        accent: '#ae8371',
+        hover: '#9c7260',
+        accentText: '#ffffff',
+        soft: 'rgba(174, 131, 113, 0.14)',
+        surface: '#fcf8f5',
+        surface2: '#f5ece6',
+        inputBg: '#efe4dc',
+        text: '#42332d',
+        muted: '#948078',
+        border: 'rgba(174, 131, 113, 0.19)',
+        shadow: '0 16px 48px rgba(92, 62, 50, 0.10)',
+    },
+    chestnut_montblanc: {
+        label: '栗子蒙布朗',
+        dot: '#9f886e',
+        accent: '#998268',
+        hover: '#877158',
+        accentText: '#ffffff',
+        soft: 'rgba(153, 130, 104, 0.14)',
+        surface: '#faf8f3',
+        surface2: '#f2ede3',
+        inputBg: '#ebe4d8',
+        text: '#3d342a',
+        muted: '#8c8072',
+        border: 'rgba(153, 130, 104, 0.18)',
+        shadow: '0 16px 48px rgba(78, 62, 44, 0.10)',
+    },
+    roasted_milk_tea: {
+        label: '焦糖烤奶',
+        dot: '#a8896f',
+        accent: '#a3846a',
+        hover: '#91735a',
+        accentText: '#ffffff',
+        soft: 'rgba(163, 132, 106, 0.14)',
+        surface: '#fbf8f4',
+        surface2: '#f4ece3',
+        inputBg: '#ede4d9',
+        text: '#3f332a',
+        muted: '#8f7f73',
+        border: 'rgba(163, 132, 106, 0.18)',
+        shadow: '0 16px 48px rgba(82, 60, 44, 0.10)',
     },
     matcha_milk: {
         label: '抹茶奶盖',
@@ -128,21 +235,6 @@ const THEME_PRESETS = {
         border: 'rgba(120, 146, 170, 0.18)',
         shadow: '0 16px 48px rgba(42, 64, 86, 0.10)',
     },
-    roasted_milk_tea: {
-        label: '焦糖烤奶',
-        dot: '#a8896f',
-        accent: '#a3846a',
-        hover: '#91735a',
-        accentText: '#ffffff',
-        soft: 'rgba(163, 132, 106, 0.14)',
-        surface: '#fbf8f4',
-        surface2: '#f4ece3',
-        inputBg: '#ede4d9',
-        text: '#3f332a',
-        muted: '#8f7f73',
-        border: 'rgba(163, 132, 106, 0.18)',
-        shadow: '0 16px 48px rgba(82, 60, 44, 0.10)',
-    },
     mono_dark: {
         label: '柔雾夜黑',
         dot: '#e4e4e7',
@@ -177,6 +269,7 @@ const DEFAULT_SETTINGS = Object.freeze({
         viewMode: 'grid',
         autoReloadAfterUpdate: true,
         closeAfterApply: true,
+        showCustomCovers: true,
     },
 });
 
@@ -185,17 +278,22 @@ let cachedThemes = [];
 let currentFilteredList = [];
 let renderedCount = 0;
 let activeTab = 'themes'; // 'themes' | 'settings'
+let activeTone = 'all'; // 'all' | 'light' | 'dark'
 let activeCategory = 'all';
 let activeTag = '';
 let searchQuery = '';
 let sortMode = 'fav_first';
 let editingThemeName = null;
+let editingPendingCoverDataUrl = null; // null=未改动, ''=清空本地封面, 'data:...'=新上传本地封面
 let previousThemeName = '';
 let batchMode = false;
 let searchTimer = null;
 let reloadScheduled = false;
 let powerUserModulePromise = null;
+let coverDbPromise = null;
 const selectedThemes = new Set();
+const themeToneCache = new Map();
+const localCoverCache = new Map();
 
 function $(id) {
     return document.getElementById(id);
@@ -259,6 +357,7 @@ function getSettings() {
         if (!THEME_PRESETS[s.ui.themeKey]) s.ui.themeKey = 'mono_light';
         if (typeof s.ui.autoReloadAfterUpdate !== 'boolean') s.ui.autoReloadAfterUpdate = true;
         if (typeof s.ui.closeAfterApply !== 'boolean') s.ui.closeAfterApply = true;
+        if (typeof s.ui.showCustomCovers !== 'boolean') s.ui.showCustomCovers = true;
     }
     return s;
 }
@@ -277,7 +376,7 @@ function getHeaders(extra = {}) {
 
 function notify(message, type = 'info') {
     if (window.toastr && typeof window.toastr[type] === 'function') {
-        window.toastr[type](message, '美化管理器');
+        window.toastr[type](message, '抹茶美化管理');
     } else {
         console.log(`[ThemeManager][${type}] ${message}`);
     }
@@ -309,6 +408,438 @@ function getContrastText(hex) {
     const b = parseInt(clean.slice(4, 6), 16);
     const yiq = (r * 299 + g * 587 + b * 114) / 1000;
     return yiq >= 165 ? '#242427' : '#ffffff';
+}
+
+/* ---------- 浅色 / 深色自动明暗识别 ---------- */
+
+function parseColorRgba(colorStr) {
+    if (typeof colorStr !== 'string') return null;
+    const str = colorStr.trim().toLowerCase();
+    if (!str) return null;
+
+    if (str.startsWith('#')) {
+        const hex = str.slice(1);
+        if (hex.length === 3 || hex.length === 4) {
+            const r = parseInt(hex[0] + hex[0], 16);
+            const g = parseInt(hex[1] + hex[1], 16);
+            const b = parseInt(hex[2] + hex[2], 16);
+            const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+            if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b, a };
+        } else if (hex.length === 6 || hex.length === 8) {
+            const r = parseInt(hex.slice(0, 2), 16);
+            const g = parseInt(hex.slice(2, 4), 16);
+            const b = parseInt(hex.slice(4, 6), 16);
+            const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+            if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) return { r, g, b, a };
+        }
+        return null;
+    }
+
+    const rgbMatch = str.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+    if (rgbMatch) {
+        const r = Math.min(255, Math.max(0, Number(rgbMatch[1])));
+        const g = Math.min(255, Math.max(0, Number(rgbMatch[2])));
+        const b = Math.min(255, Math.max(0, Number(rgbMatch[3])));
+        let a = 1;
+        if (rgbMatch[4] !== undefined) {
+            a = rgbMatch[4].endsWith('%') ? parseFloat(rgbMatch[4]) / 100 : parseFloat(rgbMatch[4]);
+            if (Number.isNaN(a)) a = 1;
+        }
+        return { r, g, b, a };
+    }
+    return null;
+}
+
+function getColorLuminance(rgba) {
+    if (!rgba) return null;
+    return 0.299 * rgba.r + 0.587 * rgba.g + 0.114 * rgba.b;
+}
+
+function detectThemeTone(theme) {
+    if (!theme || typeof theme !== 'object') return 'dark';
+    const bgCandidates = [
+        theme.chat_tint_color,
+        theme.blur_tint_color,
+        theme.smart_theme_color,
+        theme.bot_mes_blur_tint_color,
+    ];
+
+    let bestBg = null;
+    for (const c of bgCandidates) {
+        const parsed = parseColorRgba(c);
+        if (parsed && parsed.a >= 0.18) {
+            bestBg = parsed;
+            break;
+        }
+    }
+
+    const textRgba = parseColorRgba(theme.main_text_color);
+    const textLum = getColorLuminance(textRgba);
+
+    if (bestBg) {
+        const bgLum = getColorLuminance(bestBg);
+        if (bgLum >= 145) return 'light';
+        if (bgLum <= 120) return 'dark';
+        // 中间灰阶时结合正文文字亮度判断
+        if (textLum !== null) return textLum < 128 ? 'light' : 'dark';
+        return bgLum >= 132 ? 'light' : 'dark';
+    }
+
+    if (textLum !== null) {
+        return textLum < 128 ? 'light' : 'dark';
+    }
+
+    return 'dark';
+}
+
+function getThemeTone(theme) {
+    if (!theme || !theme.name) return 'dark';
+    if (themeToneCache.has(theme.name)) return themeToneCache.get(theme.name);
+    const tone = detectThemeTone(theme);
+    themeToneCache.set(theme.name, tone);
+    return tone;
+}
+
+/* ---------- 卡片自定义封面 IndexedDB 本地存储 ---------- */
+
+function openCoverDb() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (!coverDbPromise) {
+        coverDbPromise = new Promise((resolve) => {
+            try {
+                const req = indexedDB.open(COVER_DB_NAME, 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(COVER_STORE_NAME)) {
+                        db.createObjectStore(COVER_STORE_NAME);
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            } catch {
+                resolve(null);
+            }
+        });
+    }
+    return coverDbPromise;
+}
+
+async function loadAllLocalCovers() {
+    const db = await openCoverDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(COVER_STORE_NAME, 'readonly');
+            const store = tx.objectStore(COVER_STORE_NAME);
+            const req = store.openCursor();
+            req.onsuccess = (e) => {
+                const cursor = e.target.result;
+                if (cursor) {
+                    if (typeof cursor.value === 'string' && cursor.value) {
+                        localCoverCache.set(String(cursor.key), cursor.value);
+                    }
+                    cursor.continue();
+                } else {
+                    resolve();
+                }
+            };
+            req.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function saveLocalCover(themeName, dataUrl) {
+    if (!themeName) return;
+    if (!dataUrl) {
+        await deleteLocalCover(themeName);
+        return;
+    }
+    localCoverCache.set(themeName, dataUrl);
+    const db = await openCoverDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(COVER_STORE_NAME, 'readwrite');
+            tx.objectStore(COVER_STORE_NAME).put(dataUrl, themeName);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function deleteLocalCover(themeName) {
+    if (!themeName) return;
+    localCoverCache.delete(themeName);
+    const db = await openCoverDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(COVER_STORE_NAME, 'readwrite');
+            tx.objectStore(COVER_STORE_NAME).delete(themeName);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function clearAllLocalCovers() {
+    localCoverCache.clear();
+    const db = await openCoverDb();
+    if (!db) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(COVER_STORE_NAME, 'readwrite');
+            tx.objectStore(COVER_STORE_NAME).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+function getEffectiveCoverUrl(themeName, meta) {
+    const local = localCoverCache.get(themeName);
+    if (local) return local;
+    return meta?.preview || '';
+}
+
+/* ---------- 零依赖纯 JS ZIP 打包与解压（批量导出 / 批量导入） ---------- */
+
+const CRC32_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        table[i] = c >>> 0;
+    }
+    return table;
+})();
+
+function calcCrc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+        crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+function sanitizeFilename(name) {
+    const cleaned = String(name || 'theme')
+        .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+        .trim();
+    return cleaned || 'theme';
+}
+
+function createZipUint8Array(entries) {
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const dataBytes = entry.data instanceof Uint8Array ? entry.data : encoder.encode(String(entry.data));
+        const crc = calcCrc32(dataBytes);
+        const size = dataBytes.length;
+
+        // Local File Header (30 bytes + filename)
+        const lh = new Uint8Array(30 + nameBytes.length);
+        const ldv = new DataView(lh.buffer);
+        ldv.setUint32(0, 0x04034b50, true);
+        ldv.setUint16(4, 20, true); // version needed
+        ldv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+        ldv.setUint16(8, 0, true); // store (no compression)
+        ldv.setUint16(10, 0, true);
+        ldv.setUint16(12, 0, true);
+        ldv.setUint32(14, crc, true);
+        ldv.setUint32(18, size, true);
+        ldv.setUint32(22, size, true);
+        ldv.setUint16(26, nameBytes.length, true);
+        ldv.setUint16(28, 0, true);
+        lh.set(nameBytes, 30);
+
+        localParts.push(lh, dataBytes);
+
+        // Central Directory Header (46 bytes + filename)
+        const ch = new Uint8Array(46 + nameBytes.length);
+        const cdv = new DataView(ch.buffer);
+        cdv.setUint32(0, 0x02014b50, true);
+        cdv.setUint16(4, 20, true);
+        cdv.setUint16(6, 20, true);
+        cdv.setUint16(8, 0x0800, true);
+        cdv.setUint16(10, 0, true);
+        cdv.setUint16(12, 0, true);
+        cdv.setUint16(14, 0, true);
+        cdv.setUint32(16, crc, true);
+        cdv.setUint32(20, size, true);
+        cdv.setUint32(24, size, true);
+        cdv.setUint16(28, nameBytes.length, true);
+        cdv.setUint16(30, 0, true);
+        cdv.setUint16(32, 0, true);
+        cdv.setUint16(34, 0, true);
+        cdv.setUint16(36, 0, true);
+        cdv.setUint32(38, 0, true);
+        cdv.setUint32(42, offset, true);
+        ch.set(nameBytes, 46);
+        centralParts.push(ch);
+
+        offset += lh.length + dataBytes.length;
+    }
+
+    const centralOffset = offset;
+    let centralSize = 0;
+    for (const part of centralParts) centralSize += part.length;
+
+    // End of Central Directory (22 bytes)
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true);
+    edv.setUint16(4, 0, true);
+    edv.setUint16(6, 0, true);
+    edv.setUint16(8, entries.length, true);
+    edv.setUint16(10, entries.length, true);
+    edv.setUint32(12, centralSize, true);
+    edv.setUint32(16, centralOffset, true);
+    edv.setUint16(20, 0, true);
+
+    const totalLen = centralOffset + centralSize + eocd.length;
+    const out = new Uint8Array(totalLen);
+    let pos = 0;
+    for (const p of localParts) { out.set(p, pos); pos += p.length; }
+    for (const p of centralParts) { out.set(p, pos); pos += p.length; }
+    out.set(eocd, pos);
+    return out;
+}
+
+async function inflateRawBytes(compressed) {
+    if (typeof DecompressionStream !== 'function') {
+        throw new Error('当前浏览器不支持解压 Deflate ZIP，请改用本插件导出的 ZIP 或直接多选 JSON');
+    }
+    try {
+        const ds = new DecompressionStream('deflate-raw');
+        const stream = new Blob([compressed]).stream().pipeThrough(ds);
+        const buf = await new Response(stream).arrayBuffer();
+        return new Uint8Array(buf);
+    } catch {
+        throw new Error('当前浏览器不支持解压 Deflate ZIP，请改用本插件导出的 ZIP 或直接多选 JSON');
+    }
+}
+
+async function extractJsonFilesFromZip(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const dv = new DataView(arrayBuffer);
+    const decoder = new TextDecoder('utf-8');
+
+    // 从末尾查找 End of Central Directory (0x06054b50)
+    let eocdPos = -1;
+    const minSearch = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minSearch; i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) {
+            eocdPos = i;
+            break;
+        }
+    }
+    if (eocdPos < 0) throw new Error('无效的 ZIP 压缩包（找不到目录尾）');
+
+    const totalEntries = dv.getUint16(eocdPos + 10, true);
+    const centralOffset = dv.getUint32(eocdPos + 16, true);
+
+    const results = [];
+    let ptr = centralOffset;
+
+    for (let i = 0; i < totalEntries; i++) {
+        if (ptr + 46 > bytes.length || dv.getUint32(ptr, true) !== 0x02014b50) break;
+        const method = dv.getUint16(ptr + 10, true);
+        const compSize = dv.getUint32(ptr + 20, true);
+        const nameLen = dv.getUint16(ptr + 28, true);
+        const extraLen = dv.getUint16(ptr + 30, true);
+        const commentLen = dv.getUint16(ptr + 32, true);
+        const localHeaderOffset = dv.getUint32(ptr + 42, true);
+
+        const rawName = decoder.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+        ptr += 46 + nameLen + extraLen + commentLen;
+
+        if (rawName.endsWith('/') || rawName.startsWith('__MACOSX/') || !/\.json$/i.test(rawName)) {
+            continue;
+        }
+
+        if (localHeaderOffset + 30 > bytes.length || dv.getUint32(localHeaderOffset, true) !== 0x04034b50) {
+            continue;
+        }
+        const lNameLen = dv.getUint16(localHeaderOffset + 26, true);
+        const lExtraLen = dv.getUint16(localHeaderOffset + 28, true);
+        const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+        const slice = bytes.subarray(dataStart, dataStart + compSize);
+
+        let contentBytes;
+        if (method === 0) {
+            contentBytes = slice;
+        } else if (method === 8) {
+            contentBytes = await inflateRawBytes(slice);
+        } else {
+            throw new Error(`ZIP 内文件「${rawName}」使用了不支持的压缩方式 (${method})`);
+        }
+
+        const baseName = rawName.split('/').pop() || rawName;
+        results.push({
+            name: baseName,
+            text: decoder.decode(contentBytes),
+        });
+    }
+
+    return results;
+}
+
+function downloadBlob(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadJson(filename, obj) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+    downloadBlob(filename, blob);
+}
+
+function exportThemesAsZip(themeItems, zipFilename) {
+    const usedNames = new Set();
+    const entries = [];
+    for (const item of themeItems) {
+        if (!item || !item.name || Object.keys(item).length <= 1) continue;
+        const base = sanitizeFilename(item.name);
+        let fileName = `${base}.json`;
+        let counter = 2;
+        while (usedNames.has(fileName.toLowerCase())) {
+            fileName = `${base} (${counter++}).json`;
+        }
+        usedNames.add(fileName.toLowerCase());
+        entries.push({
+            name: fileName,
+            data: JSON.stringify(item, null, 2),
+        });
+    }
+    if (!entries.length) {
+        notify('没有可导出的完整美化 JSON 数据', 'warning');
+        return 0;
+    }
+    const zipBytes = createZipUint8Array(entries);
+    const blob = new Blob([zipBytes], { type: 'application/zip' });
+    downloadBlob(zipFilename, blob);
+    return entries.length;
 }
 
 /* ---------- 扩展更新后自动刷新酒馆 ---------- */
@@ -362,6 +893,12 @@ function syncSettingsControls() {
     const closeAfterApplyChk = $('sttm-close-after-apply-chk');
     if (closeAfterApplyChk) closeAfterApplyChk.checked = Boolean(ui.closeAfterApply);
 
+    const showCoversChk = $('sttm-show-covers-chk');
+    if (showCoversChk) showCoversChk.checked = Boolean(ui.showCustomCovers);
+
+    const coverCountEl = $('sttm-cover-count');
+    if (coverCountEl) coverCountEl.textContent = `已缓存 ${localCoverCache.size} 张本地封面`;
+
     const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
     const colorInput = $('sttm-custom-color');
     if (colorInput) colorInput.value = ui.customAccent || activePreset.accent;
@@ -407,7 +944,7 @@ function applyUiAppearance() {
     syncSettingsControls();
 }
 
-/* ---------- 分区切换：美化区 / 一些设置 ---------- */
+/* ---------- 分区切换：美化 / 功能 ---------- */
 
 function switchTab(tabName) {
     activeTab = tabName === 'settings' ? 'settings' : 'themes';
@@ -464,6 +1001,10 @@ async function fetchInstalledThemes() {
     }
 
     cachedThemes = Array.from(themeMap.values());
+    themeToneCache.clear();
+    for (const t of cachedThemes) {
+        themeToneCache.set(t.name, detectThemeTone(t));
+    }
     return cachedThemes;
 }
 
@@ -508,12 +1049,6 @@ async function removeThemeFromPowerUserCache(themeName) {
     }
 }
 
-/**
- * 可靠应用主题（避免重复触发 change 事件导致卡顿或弹出两次确认框）：
- * 1) 同步主题到 power-user.js 内存列表
- * 2) 若含 @import 或开启了“应用后自动关闭”，先关闭顶层 <dialog>
- * 3) 优先直连 power-user.js 的 applyTheme；若未导出则单次派发原生 change 事件；仍未生效再走 /theme 命令兜底
- */
 async function applyThemeByName(themeName, isUndo = false) {
     if (!themeName) return;
     const current = getActiveThemeName();
@@ -548,7 +1083,6 @@ async function applyThemeByName(themeName, isUndo = false) {
         console.warn('[ThemeManager] 直接调用 power-user.applyTheme 失败，使用事件回退：', err);
     }
 
-    // 同步原生 #themes 下拉框；未直连成功时仅派发一次原生 change（同时兼容原生监听与 jQuery .on('change')）
     const selectEl = document.getElementById('themes');
     if (selectEl) {
         const opt = ensureThemeOptionInSelect(themeName);
@@ -561,7 +1095,6 @@ async function applyThemeByName(themeName, isUndo = false) {
         }
     }
 
-    // 若仍未切换成功，尝试酒馆内置 /theme 斜杠命令兜底
     const ctx = getContextSafe();
     if (!appliedDirectly && getActiveThemeName() !== themeName && typeof ctx.executeSlashCommandsWithOptions === 'function') {
         try {
@@ -614,6 +1147,7 @@ async function deleteThemeOnServer(themeName) {
     if (!res.ok) throw new Error(`删除失败 (${res.status}): ${await res.text()}`);
     removeThemeOptionFromSelect(themeName);
     await removeThemeFromPowerUserCache(themeName);
+    await deleteLocalCover(themeName);
 }
 
 function getThemeMeta(themeName) {
@@ -645,21 +1179,40 @@ function getAllTags() {
     return Array.from(tagSet);
 }
 
-/* ---------- 渲染分类、标签与分批网格 ---------- */
+/* ---------- 渲染明暗筛选、分类、标签与分批网格 ---------- */
 
 function renderFilterBars() {
     const settings = getSettings();
+    const toneBar = $('sttm-tone-bar');
     const catBar = $('sttm-cat-bar');
     const tagBar = $('sttm-tag-bar');
     if (!catBar || !tagBar) return;
 
-    const cats = settings.categories || [];
+    // 明暗统计与胶囊
+    let lightCount = 0;
+    let darkCount = 0;
     const catCounts = new Map();
     for (const t of cachedThemes) {
+        if (getThemeTone(t) === 'light') lightCount++;
+        else darkCount++;
         const c = getThemeMeta(t.name).category;
         if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1);
     }
 
+    if (toneBar) {
+        const toneChips = [
+            { key: 'all', label: `全部明暗 (${cachedThemes.length})` },
+            { key: 'light', label: `☀ 浅色系 (${lightCount})` },
+            { key: 'dark', label: `☾ 深色系 (${darkCount})` },
+        ];
+        toneBar.innerHTML = toneChips.map(tc => `
+            <button type="button" class="sttm-chip sttm-chip-sub ${activeTone === tc.key ? 'active' : ''}" data-tone="${tc.key}">
+                ${escapeHtml(tc.label)}
+            </button>
+        `).join('');
+    }
+
+    const cats = settings.categories || [];
     const catChips = [
         { key: 'all', label: `全部 (${cachedThemes.length})` },
         { key: 'fav', label: '★ 收藏' },
@@ -693,6 +1246,7 @@ function renderFilterBars() {
 function getFilteredThemes() {
     const q = searchQuery.trim().toLowerCase();
     const list = cachedThemes.filter(theme => {
+        if (activeTone !== 'all' && getThemeTone(theme) !== activeTone) return false;
         const meta = getThemeMeta(theme.name);
         if (activeCategory === 'fav' && !meta.favorite) return false;
         if (activeCategory === 'uncategorized' && meta.category) return false;
@@ -750,10 +1304,13 @@ function renderAutoPreviewHtml(theme) {
 
 function buildCardHtml(theme, activeName) {
     const meta = getThemeMeta(theme.name);
+    const { ui } = getSettings();
     const isActive = theme.name === activeName;
     const isSelected = selectedThemes.has(theme.name);
-    const previewHtml = meta.preview
-        ? `<img class="sttm-preview-img" src="${escapeHtml(meta.preview)}" alt="${escapeHtml(theme.name)}" loading="lazy" />`
+    const tone = getThemeTone(theme);
+    const coverUrl = ui.showCustomCovers ? getEffectiveCoverUrl(theme.name, meta) : '';
+    const previewHtml = coverUrl
+        ? `<img class="sttm-preview-img" src="${escapeHtml(coverUrl)}" alt="${escapeHtml(theme.name)}" loading="lazy" />`
         : renderAutoPreviewHtml(theme);
 
     const tagsHtml = meta.tags.map(t => `<span class="sttm-tag-pill">#${escapeHtml(t)}</span>`).join('');
@@ -765,6 +1322,7 @@ function buildCardHtml(theme, activeName) {
                 ${batchMode
                     ? `<div class="sttm-batch-check ${isSelected ? 'checked' : ''}">${isSelected ? '✓' : ''}</div>`
                     : (isActive ? '<span class="sttm-badge-active">使用中</span>' : '')}
+                <span class="sttm-tone-badge">${tone === 'light' ? '浅' : '深'}</span>
                 <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
                     ${meta.favorite ? '★' : '☆'}
                 </button>
@@ -890,7 +1448,6 @@ async function handleGridClick(e) {
         const nextFav = !meta.favorite;
         updateThemeMeta(themeName, { favorite: nextFav });
 
-        // 原地更新星标，不整页重绘、不丢失滚动位置
         if (activeCategory === 'fav' && !nextFav) {
             card.remove();
             currentFilteredList = currentFilteredList.filter(t => t.name !== themeName);
@@ -927,7 +1484,7 @@ async function handleGridClick(e) {
             notify('未读取到该主题的完整 JSON 数据', 'warning');
             return;
         }
-        downloadJson(`${themeName}.json`, themeObj);
+        downloadJson(`${sanitizeFilename(themeName)}.json`, themeObj);
         return;
     }
 
@@ -947,22 +1504,11 @@ async function handleGridClick(e) {
     }
 }
 
-function downloadJson(filename, obj) {
-    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-}
-
 /* ---------- 子弹窗互斥控制 ---------- */
 
 function closeAllSubmodals() {
     editingThemeName = null;
+    editingPendingCoverDataUrl = null;
     setHidden($('sttm-import-backdrop'), true);
     setHidden($('sttm-cat-backdrop'), true);
     setHidden($('sttm-edit-backdrop'), true);
@@ -1047,11 +1593,22 @@ function handleCategoryListClick(e) {
     }
 }
 
-/* ---------- 编辑单个主题 ---------- */
+/* ---------- 编辑单个主题与封面 ---------- */
+
+function renderEditCoverPreview(url) {
+    const box = $('sttm-edit-cover-preview');
+    if (!box) return;
+    if (url) {
+        box.innerHTML = `<img src="${escapeHtml(url)}" alt="封面预览" />`;
+    } else {
+        box.innerHTML = `<span>当前未设封面，卡片将展示自动配色预览</span>`;
+    }
+}
 
 function openEditSubmodal(themeName) {
     closeAllSubmodals();
     editingThemeName = themeName;
+    editingPendingCoverDataUrl = null;
     const settings = getSettings();
     const meta = getThemeMeta(themeName);
     const themeObj = cachedThemes.find(t => t.name === themeName);
@@ -1068,15 +1625,17 @@ function openEditSubmodal(themeName) {
     $('sttm-edit-preview').value = meta.preview;
     $('sttm-edit-css').value = themeObj?.custom_css || '';
 
+    renderEditCoverPreview(getEffectiveCoverUrl(themeName, meta));
     setHidden($('sttm-edit-backdrop'), false);
 }
 
 function closeEditSubmodal() {
     editingThemeName = null;
+    editingPendingCoverDataUrl = null;
     setHidden($('sttm-edit-backdrop'), true);
 }
 
-function compressImageFile(file, maxWidth = 480, quality = 0.78) {
+function compressImageFile(file, maxWidth = 540, quality = 0.8) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('读取图片失败'));
@@ -1113,34 +1672,60 @@ function renderPaletteGrid() {
     `).join('');
 }
 
-/* ---------- 单个 / 批量导入 ---------- */
+/* ---------- 单个 / 批量导入（支持 JSON 与 ZIP） ---------- */
+
+async function importJsonText(jsonText, fallbackFilename) {
+    const parsed = JSON.parse(jsonText);
+    const items = Array.isArray(parsed) ? parsed : [parsed];
+    let count = 0;
+    for (const item of items) {
+        if (!item || typeof item !== 'object') continue;
+        if (!item.name) item.name = fallbackFilename.replace(/\.json$/i, '');
+        await saveThemeToServer(item);
+        count++;
+    }
+    return count;
+}
 
 async function handleImportFiles(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     closeImportSubmodal();
+    notify(`正在导入 ${files.length} 个文件，请稍候...`, 'info');
+
     let successCount = 0;
     const errors = [];
 
     for (const file of files) {
         try {
-            const parsed = JSON.parse(await file.text());
-            const items = Array.isArray(parsed) ? parsed : [parsed];
-            for (const item of items) {
-                if (!item.name) item.name = file.name.replace(/\.json$/i, '');
-                await saveThemeToServer(item);
-                successCount++;
+            if (/\.zip$/i.test(file.name) || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
+                const buf = await file.arrayBuffer();
+                const jsonEntries = await extractJsonFilesFromZip(buf);
+                if (!jsonEntries.length) {
+                    errors.push(`${file.name}: 压缩包内未找到 .json 文件`);
+                    continue;
+                }
+                for (const entry of jsonEntries) {
+                    try {
+                        successCount += await importJsonText(entry.text, entry.name);
+                    } catch (err) {
+                        errors.push(`${entry.name}: ${err.message}`);
+                    }
+                }
+            } else {
+                successCount += await importJsonText(await file.text(), file.name);
             }
         } catch (err) {
             errors.push(`${file.name}: ${err.message}`);
         }
     }
+
     await refreshAll(true);
     if (successCount > 0) notify(`成功导入 ${successCount} 个美化主题`, 'success');
-    if (errors.length > 0) notify(`部分导入失败：${errors.join('；')}`, 'warning');
+    if (errors.length > 0) notify(`部分导入失败：${errors.slice(0, 3).join('；')}${errors.length > 3 ? ` 等 ${errors.length} 项` : ''}`, 'warning');
 }
 
-/* ---------- 构建原生全屏 <dialog>（美化区 + 一些设置） ---------- */
+/* ---------- 构建原生全屏 <dialog>（美化 + 功能） ---------- */
 
 function buildModalDom() {
     if (dialogEl && document.body.contains(dialogEl)) return;
@@ -1154,27 +1739,27 @@ function buildModalDom() {
     dialogEl.innerHTML = `
         <div class="sttm-header">
             <div class="sttm-title-group">
-                <h2 class="sttm-title">美化管理</h2>
+                <h2 class="sttm-title">抹茶美化管理</h2>
                 <span class="sttm-ver">${VERSION_LABEL}</span>
                 <span id="sttm-count-badge" class="sttm-count-badge">0</span>
             </div>
             <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
         </div>
 
-        <!-- 顶部分区导航：1. 美化区  2. 一些设置 -->
+        <!-- 顶部分区导航：1. 美化  2. 功能 -->
         <div class="sttm-nav-bar">
             <div class="sttm-nav-segmented">
-                <button type="button" id="sttm-tab-themes" class="sttm-nav-tab active">美化区</button>
-                <button type="button" id="sttm-tab-settings" class="sttm-nav-tab">一些设置</button>
+                <button type="button" id="sttm-tab-themes" class="sttm-nav-tab active">美化</button>
+                <button type="button" id="sttm-tab-settings" class="sttm-nav-tab">功能</button>
             </div>
         </div>
 
-        <!-- 分区一：美化区 -->
+        <!-- 分区一：美化 -->
         <div id="sttm-pane-themes" class="sttm-pane">
             <div class="sttm-action-strip">
-                <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
+                <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON / ZIP</button>
                 <input type="file" id="sttm-file-import-single" class="sttm-hidden" hidden accept=".json,application/json" />
-                <input type="file" id="sttm-file-import-multi" class="sttm-hidden" hidden accept=".json,application/json" multiple />
+                <input type="file" id="sttm-file-import-multi" class="sttm-hidden" hidden accept=".json,.zip,application/json,application/zip" multiple />
                 <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
                 <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm sttm-hidden" hidden>撤回上个主题</button>
                 <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新列表</button>
@@ -1192,6 +1777,7 @@ function buildModalDom() {
                         <option value="name_desc">名称 Z → A</option>
                     </select>
                 </div>
+                <div id="sttm-tone-bar" class="sttm-tone-bar"></div>
                 <div id="sttm-cat-bar" class="sttm-filter-row"></div>
                 <div id="sttm-tag-bar" class="sttm-filter-row sttm-hidden" hidden></div>
             </div>
@@ -1202,7 +1788,7 @@ function buildModalDom() {
                     <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
                     <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
                     <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
-                    <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
+                    <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm sttm-btn-primary">打包 ZIP</button>
                     <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
                 </div>
             </div>
@@ -1215,12 +1801,12 @@ function buildModalDom() {
             <button type="button" id="sttm-btn-top" class="sttm-btn sttm-fab-top sttm-hidden" hidden title="回到顶部">↑</button>
         </div>
 
-        <!-- 分区二：一些设置 -->
+        <!-- 分区二：功能 -->
         <div id="sttm-pane-settings" class="sttm-pane sttm-settings-pane sttm-hidden" hidden>
             <div class="sttm-settings-inner">
                 <div class="sttm-setting-card">
-                    <div class="sttm-setting-card-title">界面配色</div>
-                    <div class="sttm-help">自然低饱和淡色与食物系配色，柔和不刺眼。</div>
+                    <div class="sttm-setting-card-title">界面配色（16 套淡色与咖啡奶茶系）</div>
+                    <div class="sttm-help">自然低饱和食物、咖啡、奶茶与浅色系，柔和舒适不刺眼。</div>
                     <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
                     <div class="sttm-row" style="margin-top:4px;">
                         <input type="color" id="sttm-custom-color" style="width:34px; height:34px; border:none; border-radius:50%; background:none; cursor:pointer;" />
@@ -1229,7 +1815,7 @@ function buildModalDom() {
                 </div>
 
                 <div class="sttm-setting-card">
-                    <div class="sttm-setting-card-title">显示与布局</div>
+                    <div class="sttm-setting-card-title">显示与封面设置</div>
                     <div class="sttm-field">
                         <label>美化展示方式</label>
                         <div class="sttm-row">
@@ -1237,10 +1823,27 @@ function buildModalDom() {
                             <button type="button" id="sttm-view-list-btn" class="sttm-btn sttm-btn-sm">紧凑列表</button>
                         </div>
                     </div>
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-show-covers-chk" />
+                        <span>卡片显示自定义截图封面</span>
+                    </label>
+                    <div class="sttm-row" style="justify-content:space-between;">
+                        <span id="sttm-cover-count" class="sttm-help">已缓存 0 张本地封面</span>
+                        <button type="button" id="sttm-btn-clear-all-covers" class="sttm-btn sttm-btn-sm">清空本地封面缓存</button>
+                    </div>
                     <div class="sttm-field">
                         <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
                         <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
                         <div class="sttm-help">如遇挖孔屏状态栏贴顶，向右微调即可下移标题栏。</div>
+                    </div>
+                </div>
+
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">批量迁移（导入 / 导出 ZIP）</div>
+                    <div class="sttm-help">方便换设备或整理时成批搬家；导出为标准 ZIP 压缩包，也可直接通过“导入 JSON / ZIP”一键导回。</div>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-export-all-zip" class="sttm-btn sttm-btn-primary">导出全部美化 (ZIP)</button>
+                        <button type="button" id="sttm-btn-settings-import" class="sttm-btn">批量导入 JSON / ZIP</button>
                     </div>
                 </div>
 
@@ -1271,11 +1874,11 @@ function buildModalDom() {
         <!-- 导入方式选择 -->
         <div id="sttm-import-backdrop" class="sttm-submodal-backdrop sttm-hidden" hidden>
             <div class="sttm-submodal">
-                <h3>导入美化 JSON</h3>
-                <div class="sttm-help">选择要导入单个美化文件，还是一次性勾选多个 JSON 文件批量导入。</div>
+                <h3>导入美化 (JSON / ZIP)</h3>
+                <div class="sttm-help">支持单选或多选 .json 美化文件，也支持直接导入打包好的 .zip 美化压缩包。</div>
                 <div class="sttm-import-options">
-                    <button type="button" id="sttm-btn-import-single" class="sttm-btn sttm-btn-primary sttm-import-opt-btn">导入单个美化</button>
-                    <button type="button" id="sttm-btn-import-multi" class="sttm-btn sttm-import-opt-btn">批量导入多个美化</button>
+                    <button type="button" id="sttm-btn-import-single" class="sttm-btn sttm-btn-primary sttm-import-opt-btn">导入单个美化 (.json)</button>
+                    <button type="button" id="sttm-btn-import-multi" class="sttm-btn sttm-import-opt-btn">批量导入多个美化 (.json / .zip)</button>
                 </div>
                 <div class="sttm-row" style="justify-content:flex-end;">
                     <button type="button" id="sttm-import-close" class="sttm-btn">取消</button>
@@ -1303,6 +1906,18 @@ function buildModalDom() {
             <div class="sttm-submodal">
                 <h3 id="sttm-edit-title">编辑美化</h3>
                 <div class="sttm-field">
+                    <label>自定义截图封面（本地独立缓存，不占酒馆配置）</label>
+                    <div id="sttm-edit-cover-preview" class="sttm-cover-preview-box">
+                        <span>当前未设封面，卡片将展示自动配色预览</span>
+                    </div>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm sttm-btn-primary">上传截图封面</button>
+                        <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">移除封面</button>
+                        <input type="file" id="sttm-file-img" class="sttm-hidden" hidden accept="image/*" />
+                    </div>
+                    <input type="text" id="sttm-edit-preview" class="sttm-input" placeholder="也可粘贴在线图片链接（留空则用本地截图或自动预览）" />
+                </div>
+                <div class="sttm-field">
                     <label>所属分类</label>
                     <select id="sttm-edit-category" class="sttm-select"></select>
                 </div>
@@ -1314,15 +1929,6 @@ function buildModalDom() {
                 <div class="sttm-field">
                     <label>备注</label>
                     <textarea id="sttm-edit-note" class="sttm-textarea" rows="2" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
-                </div>
-                <div class="sttm-field">
-                    <label>预览图（链接或上传本地截图自动压缩）</label>
-                    <div class="sttm-row">
-                        <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="留空则使用自动配色预览" />
-                        <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm">选图</button>
-                        <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">清空</button>
-                        <input type="file" id="sttm-file-img" class="sttm-hidden" hidden accept="image/*" />
-                    </div>
                 </div>
                 <div class="sttm-field">
                     <label>Custom CSS 预览</label>
@@ -1389,9 +1995,17 @@ function buildModalDom() {
         $('sttm-body')?.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
-    // 网格、分类栏、标签栏、分类列表、色板均使用事件委托
+    // 网格、明暗栏、分类栏、标签栏、分类列表、色板均使用事件委托
     $('sttm-grid').addEventListener('click', handleGridClick);
     $('sttm-cat-list').addEventListener('click', handleCategoryListClick);
+
+    $('sttm-tone-bar').addEventListener('click', (e) => {
+        const toneBtn = e.target.closest('[data-tone]');
+        if (!toneBtn) return;
+        activeTone = toneBtn.dataset.tone || 'all';
+        renderFilterBars();
+        renderGrid(true);
+    });
 
     $('sttm-cat-bar').addEventListener('click', (e) => {
         const manageBtn = e.target.closest('#sttm-btn-manage-cats');
@@ -1435,8 +2049,9 @@ function buildModalDom() {
         if (previousThemeName) await applyThemeByName(previousThemeName, true);
     });
 
-    // 导入选择：单个 / 多个
+    // 导入选择：单个 / 多个 (JSON & ZIP)
     $('sttm-btn-import').addEventListener('click', openImportSubmodal);
+    $('sttm-btn-settings-import').addEventListener('click', openImportSubmodal);
     $('sttm-import-backdrop').addEventListener('click', (e) => {
         if (e.target.id === 'sttm-import-backdrop') closeImportSubmodal();
     });
@@ -1474,6 +2089,25 @@ function buildModalDom() {
         s.ui.viewMode = 'list';
         saveSettings();
         applyUiAppearance();
+    });
+    $('sttm-show-covers-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.showCustomCovers = Boolean(e.target.checked);
+        saveSettings();
+        syncSettingsControls();
+        renderGrid(false);
+    });
+    $('sttm-btn-clear-all-covers').addEventListener('click', async () => {
+        if (!localCoverCache.size) return notify('目前没有本地缓存的封面图', 'info');
+        if (!confirm(`确定要清空全部 ${localCoverCache.size} 张本地自定义封面吗？（不影响美化本身）`)) return;
+        await clearAllLocalCovers();
+        syncSettingsControls();
+        renderGrid(false);
+        notify('已清空全部本地封面缓存', 'success');
+    });
+    $('sttm-btn-export-all-zip').addEventListener('click', () => {
+        const exported = exportThemesAsZip(cachedThemes, `st-themes-all-${cachedThemes.length}.zip`);
+        if (exported > 0) notify(`已打包导出 ${exported} 个美化 (ZIP)`, 'success');
     });
     $('sttm-custom-color').addEventListener('input', (e) => {
         const s = getSettings();
@@ -1558,9 +2192,9 @@ function buildModalDom() {
     });
     $('sttm-batch-export').addEventListener('click', () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
-        const items = cachedThemes.filter(t => selectedThemes.has(t.name) && Object.keys(t).length > 1);
-        if (!items.length) return notify('选中的主题没有完整 JSON 数据', 'warning');
-        downloadJson(`st-themes-selected-${items.length}.json`, items);
+        const items = cachedThemes.filter(t => selectedThemes.has(t.name));
+        const exported = exportThemesAsZip(items, `st-themes-selected-${items.length}.zip`);
+        if (exported > 0) notify(`已打包导出 ${exported} 个美化 (ZIP)`, 'success');
     });
     $('sttm-batch-del').addEventListener('click', async () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
@@ -1603,28 +2237,50 @@ function buildModalDom() {
         if (e.target.id === 'sttm-edit-backdrop') closeEditSubmodal();
     });
     $('sttm-edit-cancel').addEventListener('click', closeEditSubmodal);
-    $('sttm-edit-save').addEventListener('click', () => {
+    $('sttm-edit-save').addEventListener('click', async () => {
         if (!editingThemeName) return;
+        const targetName = editingThemeName;
         const category = $('sttm-edit-category').value;
         const tags = Array.from(new Set(
             $('sttm-edit-tags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean)
         ));
         const note = $('sttm-edit-note').value.trim();
         const preview = $('sttm-edit-preview').value.trim();
-        updateThemeMeta(editingThemeName, { category, tags, note, preview });
+
+        if (editingPendingCoverDataUrl === '') {
+            await deleteLocalCover(targetName);
+        } else if (typeof editingPendingCoverDataUrl === 'string' && editingPendingCoverDataUrl) {
+            await saveLocalCover(targetName, editingPendingCoverDataUrl);
+        }
+
+        updateThemeMeta(targetName, { category, tags, note, preview });
         closeEditSubmodal();
+        syncSettingsControls();
         renderFilterBars();
         renderGrid(false);
         notify('已保存美化信息', 'success');
     });
     $('sttm-btn-upload-img').addEventListener('click', () => $('sttm-file-img').click());
-    $('sttm-btn-clear-img').addEventListener('click', () => { $('sttm-edit-preview').value = ''; });
+    $('sttm-btn-clear-img').addEventListener('click', () => {
+        $('sttm-edit-preview').value = '';
+        editingPendingCoverDataUrl = '';
+        renderEditCoverPreview('');
+    });
+    $('sttm-edit-preview').addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val) renderEditCoverPreview(val);
+        else if (editingPendingCoverDataUrl && editingPendingCoverDataUrl !== '') renderEditCoverPreview(editingPendingCoverDataUrl);
+        else if (editingThemeName && editingPendingCoverDataUrl !== '' && localCoverCache.get(editingThemeName)) renderEditCoverPreview(localCoverCache.get(editingThemeName));
+        else renderEditCoverPreview('');
+    });
     $('sttm-file-img').addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         try {
-            $('sttm-edit-preview').value = await compressImageFile(file);
-            notify('图片已压缩载入，点保存生效', 'info');
+            const compressed = await compressImageFile(file);
+            editingPendingCoverDataUrl = compressed;
+            renderEditCoverPreview(compressed);
+            notify('截图封面已压缩载入，点“保存”生效', 'info');
         } catch (err) {
             notify(err.message, 'error');
         }
@@ -1650,6 +2306,8 @@ function buildModalDom() {
         try {
             await saveThemeToServer({ ...src, name: newName });
             updateThemeMeta(newName, { ...getThemeMeta(editingThemeName) });
+            const existingCover = localCoverCache.get(editingThemeName);
+            if (existingCover) await saveLocalCover(newName, existingCover);
             closeEditSubmodal();
             await refreshAll(true);
             notify(`已另存为：${newName}`, 'success');
@@ -1678,7 +2336,6 @@ async function openManager() {
             dialogEl.setAttribute('open', '');
         }
     }
-    // 若已有缓存先秒开展示，再静默拉取最新列表，打开零白屏
     if (cachedThemes.length > 0) {
         renderFilterBars();
         renderGrid(false);
@@ -1709,19 +2366,19 @@ function mountEntryPoints() {
         block.className = 'inline-drawer';
         block.innerHTML = `
             <div class="inline-drawer-toggle inline-drawer-header">
-                <b>酒馆美化管理器 (${VERSION_LABEL})</b>
+                <b>抹茶美化管理 (${VERSION_LABEL})</b>
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 8px;">
-                    顶层全屏分区管理本地美化（美化区 + 一些设置），支持分批流畅加载、单/多选导入、10 套淡色食物系配色与更新后自动刷新。
+                    顶层全屏分区管理本地美化（美化 + 功能），支持浅/深色自动筛选、本地截图封面、ZIP 批量导入导出、16 套淡雅咖啡奶茶配色与更新后自动刷新。
                 </p>
                 <label class="checkbox_label" style="margin:6px 0 10px; display:flex; align-items:center; gap:6px; cursor:pointer;">
                     <input type="checkbox" id="sttm-settings-auto-reload" />
                     <span>更新扩展后自动刷新酒馆页面</span>
                 </label>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" id="sttm-open-from-settings" class="menu_button">打开美化管理器</button>
+                    <button type="button" id="sttm-open-from-settings" class="menu_button">打开抹茶美化管理</button>
                     <button type="button" id="sttm-reload-from-settings" class="menu_button">立即刷新酒馆</button>
                 </div>
             </div>
@@ -1743,7 +2400,7 @@ function mountEntryPoints() {
         const item = document.createElement('div');
         item.id = 'sttm-menu-entry';
         item.className = 'list-group-item flex-container flexGap5 interactable';
-        item.innerHTML = `<i class="fa-solid fa-palette"></i><span>美化管理器</span>`;
+        item.innerHTML = `<i class="fa-solid fa-palette"></i><span>抹茶美化管理</span>`;
         item.addEventListener('click', openManager);
         extMenu.appendChild(item);
     }
@@ -1754,7 +2411,7 @@ function mountEntryPoints() {
         btn.type = 'button';
         btn.id = 'sttm-inline-open-btn';
         btn.className = 'menu_button sttm-inline-trigger';
-        btn.textContent = `打开美化管理器 (${VERSION_LABEL})`;
+        btn.textContent = `打开抹茶美化管理 (${VERSION_LABEL})`;
         btn.addEventListener('click', openManager);
         themesSelect.parentElement.appendChild(btn);
     }
@@ -1766,6 +2423,12 @@ function initExtension() {
     buildModalDom();
     applyUiAppearance();
     syncSettingsControls();
+
+    // 异步加载 IndexedDB 本地封面缓存，加载完若面板已打开则刷新卡片
+    loadAllLocalCovers().then(() => {
+        syncSettingsControls();
+        if (dialogEl?.open) renderGrid(false);
+    });
 
     const ctx = getContextSafe();
     const { eventSource, event_types } = ctx;

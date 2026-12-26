@@ -1,12 +1,12 @@
 {
-    "display_name": "酒馆美化管理器 (Theme Manager)",
+    "display_name": "抹茶美化管理",
     "loading_order": 50,
     "requires": [],
     "optional": [],
     "js": "index.js",
     "css": "style.css",
     "author": "Personal",
-    "version": "2.1.0",
+    "version": "0.1",
     "homePage": "",
     "auto_update": true
 }

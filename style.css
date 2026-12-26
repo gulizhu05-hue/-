@@ -1,4 +1,4 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v2.1.0
+/* 抹茶美化管理 (Matcha Theme Manager) v0.1
  * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染
  * 注意：.sttm-hidden / [hidden] 规则必须置于文件最末尾且具备最高优先级，避免被 .sttm-submodal-backdrop / .sttm-btn 等覆盖
  */
@@ -184,8 +184,8 @@ dialog#sttm-dialog::backdrop {
 }
 
 #sttm-dialog .sttm-close-btn {
-    width: 32px !important;
-    height: 32px !important;
+    width: 34px !important;
+    height: 34px !important;
     padding: 0 !important;
     border-radius: 50% !important;
     font-size: 14px !important;
@@ -289,6 +289,20 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog .sttm-chip-sub {
     font-size: 11px !important;
     padding: 3px 10px !important;
+}
+
+/* 明暗自动筛选胶囊 */
+#sttm-dialog .sttm-tone-bar {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+
+#sttm-dialog .sttm-tone-bar::-webkit-scrollbar {
+    display: none !important;
 }
 
 /* 批量操作栏 */
@@ -417,6 +431,19 @@ dialog#sttm-dialog::backdrop {
     border-radius: 50% !important;
     border: 1px solid rgba(255, 255, 255, 0.45) !important;
     display: inline-block !important;
+}
+
+#sttm-dialog .sttm-tone-badge {
+    position: absolute !important;
+    bottom: 5px !important;
+    right: 6px !important;
+    padding: 1px 6px !important;
+    border-radius: 999px !important;
+    font-size: 9.5px !important;
+    font-weight: 500 !important;
+    background: rgba(0, 0, 0, 0.46) !important;
+    color: rgba(255, 255, 255, 0.92) !important;
+    pointer-events: none !important;
 }
 
 #sttm-dialog .sttm-badge-active {
@@ -556,7 +583,8 @@ dialog#sttm-dialog::backdrop {
 
 #sttm-dialog .sttm-card-actions-row .sttm-btn {
     flex: 1 !important;
-    padding: 5px 6px !important;
+    padding: 6px 8px !important;
+    font-size: 12px !important;
     background: var(--sttm-surface) !important;
 }
 
@@ -589,7 +617,8 @@ dialog#sttm-dialog::backdrop {
 }
 
 #sttm-dialog .sttm-list-view .sttm-mock-bubbles,
-#sttm-dialog .sttm-list-view .sttm-badge-active {
+#sttm-dialog .sttm-list-view .sttm-badge-active,
+#sttm-dialog .sttm-list-view .sttm-tone-badge {
     display: none !important;
 }
 
@@ -623,6 +652,28 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog .sttm-list-view .sttm-card-actions-row .sttm-btn {
     flex: none !important;
     padding: 5px 10px !important;
+}
+
+/* 编辑弹窗封面缩略图预览 */
+#sttm-dialog .sttm-cover-preview-box {
+    width: 100% !important;
+    height: 112px !important;
+    border-radius: 14px !important;
+    border: 1px dashed var(--sttm-border) !important;
+    background: var(--sttm-surface-2) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+    color: var(--sttm-text-muted) !important;
+    font-size: 12px !important;
+}
+
+#sttm-dialog .sttm-cover-preview-box img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block !important;
 }
 
 /* 子弹窗 */
@@ -739,29 +790,6 @@ dialog#sttm-dialog::backdrop {
     font-size: 12.5px !important;
 }
 
-@media (max-width: 640px) {
-    #sttm-dialog .sttm-header {
-        padding: 12px 14px 8px !important;
-    }
-    #sttm-dialog .sttm-action-strip {
-        padding: 0 14px 9px !important;
-    }
-    #sttm-dialog .sttm-toolbar {
-        padding: 0 14px 10px !important;
-    }
-    #sttm-dialog .sttm-body {
-        padding: 12px 12px 28px !important;
-    }
-    #sttm-dialog .sttm-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 10px !important;
-    }
-    #sttm-dialog .sttm-preview {
-        height: 88px !important;
-    }
-}
-
-
 #sttm-dialog .sttm-setting-box {
     padding: 10px 12px !important;
     border-radius: 14px !important;
@@ -779,8 +807,7 @@ dialog#sttm-dialog::backdrop {
     cursor: pointer !important;
 }
 
-
-/* 顶部分区切换栏（美化区 / 一些设置） */
+/* 顶部分区切换栏（美化 / 功能） */
 #sttm-dialog .sttm-nav-bar {
     padding: 0 16px 10px !important;
     background: var(--sttm-surface) !important;
@@ -860,8 +887,7 @@ dialog#sttm-dialog::backdrop {
     color: var(--sttm-text) !important;
 }
 
-
-/* v2.1 触控手感、平滑切换动画、搜索清空与回到顶部 */
+/* 触控手感、平滑切换动画、搜索清空与回到顶部 */
 @keyframes sttmFadeIn {
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
@@ -887,16 +913,6 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog .sttm-palette-item:active,
 #sttm-dialog .sttm-fav-btn:active {
     transform: scale(0.95) !important;
-}
-
-#sttm-dialog .sttm-close-btn {
-    width: 34px !important;
-    height: 34px !important;
-}
-
-#sttm-dialog .sttm-card-actions-row .sttm-btn {
-    padding: 6px 8px !important;
-    font-size: 12px !important;
 }
 
 #sttm-dialog .sttm-search-wrap {
@@ -963,6 +979,25 @@ dialog#sttm-dialog::backdrop {
 }
 
 @media (max-width: 640px) {
+    #sttm-dialog .sttm-header {
+        padding: 12px 14px 8px !important;
+    }
+    #sttm-dialog .sttm-action-strip {
+        padding: 0 14px 9px !important;
+    }
+    #sttm-dialog .sttm-toolbar {
+        padding: 0 14px 10px !important;
+    }
+    #sttm-dialog .sttm-body {
+        padding: 12px 12px 28px !important;
+    }
+    #sttm-dialog .sttm-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
+    #sttm-dialog .sttm-preview {
+        height: 88px !important;
+    }
     #sttm-dialog .sttm-list-view .sttm-card {
         flex-wrap: wrap !important;
         align-items: center !important;
@@ -989,6 +1024,7 @@ dialog#sttm-dialog [hidden],
 dialog#sttm-dialog .sttm-submodal-backdrop.sttm-hidden,
 dialog#sttm-dialog .sttm-batch-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-filter-row.sttm-hidden,
+dialog#sttm-dialog .sttm-tone-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-btn.sttm-hidden,
 dialog#sttm-dialog .sttm-pane.sttm-hidden,
 dialog#sttm-dialog .sttm-search-clear.sttm-hidden,
