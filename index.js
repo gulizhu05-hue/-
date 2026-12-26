@@ -1,13 +1,38 @@
-/* SillyTavern 自用美化管理器 (Theme Manager)
- * 功能：本地主题卡片化预览、自动配色提取、分类标签、收藏置顶、备注、预览图、批量导入、GitHub 私有库一键备份与恢复
+/* SillyTavern 自用美化管理器 (Theme Manager) v1.1.0
+ * 功能：
+ * - 小米 15 Pro 等全面屏手机可视视口动态适配 + 自定义位置/高度/顶部偏移微调
+ * - 独立分类（文件夹）管理 + 多标签 + 收藏置顶 + 搜索 + 备注 + 预览图
+ * - 卡片视图 / 紧凑列表视图切换 + 批量管理（批量分类、批量标签、批量导出、批量删除）
+ * - 一键撤回上一个主题 + 查看/复制 Custom CSS + 另存为副本
+ * - 插件专属主题色（7 套预设 + 自定义取色器）
+ * - GitHub 私有库一键备份/恢复 + 本地备份包
  */
 
 const MODULE_NAME = 'st_theme_manager';
 const TOKEN_STORAGE_KEY = 'st_theme_manager_gh_token';
-const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简'];
+const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
+
+const THEME_PRESETS = {
+    indigo: { label: '暮光紫蓝', accent: '#6366f1', hover: '#4f46e5', soft: 'rgba(99, 102, 241, 0.22)', light: false },
+    sakura: { label: '樱花粉', accent: '#ec4899', hover: '#db2777', soft: 'rgba(236, 72, 153, 0.22)', light: false },
+    matcha: { label: '抹茶青', accent: '#10b981', hover: '#059669', soft: 'rgba(16, 185, 129, 0.22)', light: false },
+    amber:  { label: '琥珀暖橘', accent: '#f59e0b', hover: '#d97706', soft: 'rgba(245, 158, 11, 0.22)', light: false },
+    sky:    { label: '海盐冰蓝', accent: '#38bdf8', hover: '#0ea5e9', soft: 'rgba(56, 189, 248, 0.22)', light: false },
+    gold:   { label: '暗夜黑金', accent: '#d4af37', hover: '#b89428', soft: 'rgba(212, 175, 55, 0.22)', light: false },
+    paper:  { label: '纸感米白', accent: '#b45309', hover: '#92400e', soft: 'rgba(180, 83, 9, 0.16)', light: true },
+};
 
 const DEFAULT_SETTINGS = Object.freeze({
+    categories: ['日间浅色', '夜间深色', '阅读向', '特效/状态栏'],
     meta: {},
+    ui: {
+        themeKey: 'indigo',
+        customAccent: '',
+        position: 'bottom',   // 'bottom' | 'center' | 'top' (手机默认偏下更顺手)
+        heightPct: 76,        // 65 | 76 | 86
+        extraTopPx: 0,        // 0 ~ 140
+        viewMode: 'grid',     // 'grid' | 'list'
+    },
     github: {
         repo: '',
         branch: 'main',
@@ -16,10 +41,14 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 
 let cachedThemes = [];
-let activeFilter = 'all'; // 'all' | 'fav' | 'tag:<name>'
+let activeCategory = 'all'; // 'all' | 'fav' | 'uncategorized' | 'cat:<name>'
+let activeTag = '';         // '' or tag name
 let searchQuery = '';
-let sortMode = 'fav_first'; // 'fav_first' | 'name_asc' | 'name_desc'
+let sortMode = 'fav_first';
 let editingThemeName = null;
+let previousThemeName = '';
+let batchMode = false;
+const selectedThemes = new Set();
 
 function getContextSafe() {
     return window.SillyTavern?.getContext?.() || {};
@@ -28,14 +57,18 @@ function getContextSafe() {
 function getSettings() {
     const ctx = getContextSafe();
     const extSettings = ctx.extensionSettings;
-    if (!extSettings) {
-        return structuredClone(DEFAULT_SETTINGS);
-    }
+    if (!extSettings) return structuredClone(DEFAULT_SETTINGS);
     if (!extSettings[MODULE_NAME]) {
         extSettings[MODULE_NAME] = structuredClone(DEFAULT_SETTINGS);
     }
     const s = extSettings[MODULE_NAME];
+    if (!Array.isArray(s.categories)) s.categories = [...DEFAULT_SETTINGS.categories];
     if (!s.meta || typeof s.meta !== 'object') s.meta = {};
+    if (!s.ui || typeof s.ui !== 'object') {
+        s.ui = structuredClone(DEFAULT_SETTINGS.ui);
+    } else {
+        s.ui = { ...DEFAULT_SETTINGS.ui, ...s.ui };
+    }
     if (!s.github || typeof s.github !== 'object') {
         s.github = structuredClone(DEFAULT_SETTINGS.github);
     }
@@ -72,6 +105,15 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+function hexToRgba(hex, alpha = 0.22) {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return `rgba(99, 102, 241, ${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function utf8ToBase64(str) {
     const bytes = new TextEncoder().encode(str);
     let binary = '';
@@ -92,6 +134,59 @@ function base64ToUtf8(b64) {
     return new TextDecoder().decode(bytes);
 }
 
+/* ---------- 视口定位与插件外观主题 ---------- */
+
+function syncOverlayViewport() {
+    const overlay = document.getElementById('sttm-overlay');
+    if (!overlay) return;
+    const vv = window.visualViewport;
+    if (vv) {
+        overlay.style.setProperty('--sttm-vv-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+        overlay.style.setProperty('--sttm-vv-height', `${Math.round(vv.height)}px`);
+    } else {
+        overlay.style.setProperty('--sttm-vv-top', '0px');
+        overlay.style.setProperty('--sttm-vv-height', `${window.innerHeight}px`);
+    }
+}
+
+function applyUiAppearance() {
+    const overlay = document.getElementById('sttm-overlay');
+    if (!overlay) return;
+    const { ui } = getSettings();
+
+    // 主题色
+    const preset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.indigo;
+    const accent = ui.customAccent || preset.accent;
+    const hover = ui.customAccent || preset.hover;
+    const soft = ui.customAccent ? hexToRgba(ui.customAccent, preset.light ? 0.16 : 0.22) : preset.soft;
+
+    overlay.style.setProperty('--sttm-accent', accent);
+    overlay.style.setProperty('--sttm-accent-hover', hover);
+    overlay.style.setProperty('--sttm-accent-soft', soft);
+    overlay.classList.toggle('sttm-light', Boolean(preset.light));
+
+    // 位置与高度
+    overlay.classList.remove('sttm-pos-center', 'sttm-pos-bottom', 'sttm-pos-top');
+    const pos = ui.position || 'bottom';
+    overlay.classList.add(`sttm-pos-${pos}`);
+    overlay.style.setProperty('--sttm-modal-h', `${ui.heightPct || 76}%`);
+    overlay.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
+
+    // 视图模式
+    const grid = document.getElementById('sttm-grid');
+    if (grid) {
+        grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
+    }
+    const viewBtn = document.getElementById('sttm-btn-view');
+    if (viewBtn) {
+        viewBtn.textContent = ui.viewMode === 'list' ? '🗂️ 卡片' : '📋 列表';
+    }
+
+    syncOverlayViewport();
+}
+
+/* ---------- 酒馆主题读写 ---------- */
+
 function getActiveThemeName() {
     const selectEl = document.getElementById('themes');
     if (selectEl && selectEl.value) return selectEl.value;
@@ -101,7 +196,6 @@ function getActiveThemeName() {
 
 async function fetchInstalledThemes() {
     const themeMap = new Map();
-
     try {
         const res = await fetch('/api/settings/get', {
             method: 'POST',
@@ -112,17 +206,14 @@ async function fetchInstalledThemes() {
             const data = await res.json();
             if (Array.isArray(data?.themes)) {
                 for (const t of data.themes) {
-                    if (t && t.name) {
-                        themeMap.set(t.name, t);
-                    }
+                    if (t && t.name) themeMap.set(t.name, t);
                 }
             }
         }
     } catch (err) {
-        console.warn('[ThemeManager] 读取 /api/settings/get 失败，将回退到下拉列表：', err);
+        console.warn('[ThemeManager] 读取 /api/settings/get 失败，回退至下拉框：', err);
     }
 
-    // 回退与补充：确保 #themes 下拉框里的每个主题都在列表中
     const selectEl = document.getElementById('themes');
     if (selectEl) {
         for (const opt of Array.from(selectEl.options)) {
@@ -140,8 +231,7 @@ async function fetchInstalledThemes() {
 function ensureThemeOptionInSelect(themeName) {
     const selectEl = document.getElementById('themes');
     if (!selectEl) return;
-    const exists = Array.from(selectEl.options).some(opt => opt.value === themeName);
-    if (!exists) {
+    if (!Array.from(selectEl.options).some(opt => opt.value === themeName)) {
         const opt = document.createElement('option');
         opt.value = themeName;
         opt.textContent = themeName;
@@ -153,18 +243,22 @@ function removeThemeOptionFromSelect(themeName) {
     const selectEl = document.getElementById('themes');
     if (!selectEl) return;
     for (const opt of Array.from(selectEl.options)) {
-        if (opt.value === themeName) {
-            opt.remove();
-        }
+        if (opt.value === themeName) opt.remove();
     }
 }
 
-function applyThemeByName(themeName) {
+function applyThemeByName(themeName, isUndo = false) {
     const selectEl = document.getElementById('themes');
     if (!selectEl) {
         notify('未找到酒馆主题选择器 (#themes)', 'error');
         return;
     }
+    const current = getActiveThemeName();
+    if (!isUndo && current && current !== themeName) {
+        previousThemeName = current;
+        updateUndoButton();
+    }
+
     ensureThemeOptionInSelect(themeName);
     selectEl.value = themeName;
     if (window.jQuery) {
@@ -174,6 +268,15 @@ function applyThemeByName(themeName) {
     }
     notify(`已切换到主题：${themeName}`, 'success');
     setTimeout(renderGrid, 120);
+}
+
+function updateUndoButton() {
+    const btn = document.getElementById('sttm-btn-undo');
+    if (!btn) return;
+    btn.style.display = previousThemeName ? 'inline-flex' : 'none';
+    if (previousThemeName) {
+        btn.title = `切回上一个主题：${previousThemeName}`;
+    }
 }
 
 async function saveThemeToServer(themeObj) {
@@ -186,8 +289,7 @@ async function saveThemeToServer(themeObj) {
         body: JSON.stringify(themeObj),
     });
     if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`保存失败 (${res.status}): ${text}`);
+        throw new Error(`保存失败 (${res.status}): ${await res.text()}`);
     }
     ensureThemeOptionInSelect(themeObj.name);
 }
@@ -199,8 +301,7 @@ async function deleteThemeOnServer(themeName) {
         body: JSON.stringify({ name: themeName }),
     });
     if (!res.ok) {
-        const text = await res.text();
-        throw new Error(`删除失败 (${res.status}): ${text}`);
+        throw new Error(`删除失败 (${res.status}): ${await res.text()}`);
     }
     removeThemeOptionFromSelect(themeName);
 }
@@ -210,6 +311,7 @@ function getThemeMeta(themeName) {
     const raw = settings.meta[themeName] || {};
     return {
         favorite: Boolean(raw.favorite),
+        category: typeof raw.category === 'string' ? raw.category : '',
         tags: Array.isArray(raw.tags) ? raw.tags : [],
         note: typeof raw.note === 'string' ? raw.note : '',
         preview: typeof raw.preview === 'string' ? raw.preview : '',
@@ -239,9 +341,98 @@ function getAllTags() {
     return Array.from(tagSet);
 }
 
+/* ---------- 渲染分类栏、标签栏与网格 ---------- */
+
+function renderFilterBars() {
+    const settings = getSettings();
+    const catBar = document.getElementById('sttm-cat-bar');
+    const tagBar = document.getElementById('sttm-tag-bar');
+    if (!catBar || !tagBar) return;
+
+    const cats = settings.categories || [];
+    const catChips = [
+        { key: 'all', label: `全部 (${cachedThemes.length})` },
+        { key: 'fav', label: '⭐ 收藏' },
+        ...cats.map(c => {
+            const count = cachedThemes.filter(t => getThemeMeta(t.name).category === c).length;
+            return { key: `cat:${c}`, label: `📁 ${c} (${count})` };
+        }),
+        { key: 'uncategorized', label: '未分类' },
+    ];
+
+    catBar.innerHTML = catChips.map(c => `
+        <button type="button" class="sttm-chip ${activeCategory === c.key ? 'active' : ''}" data-cat="${escapeHtml(c.key)}">
+            ${escapeHtml(c.label)}
+        </button>
+    `).join('') + `<button type="button" class="sttm-chip" id="sttm-btn-manage-cats">＋ 管理分类</button>`;
+
+    catBar.querySelectorAll('[data-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            activeCategory = btn.dataset.cat || 'all';
+            renderFilterBars();
+            renderGrid();
+        });
+    });
+    catBar.querySelector('#sttm-btn-manage-cats')?.addEventListener('click', openCategorySubmodal);
+
+    const allTags = getAllTags();
+    if (allTags.length === 0) {
+        tagBar.style.display = 'none';
+        tagBar.innerHTML = '';
+    } else {
+        tagBar.style.display = 'flex';
+        tagBar.innerHTML = `
+            <button type="button" class="sttm-chip sttm-chip-sub ${activeTag === '' ? 'active' : ''}" data-tag="">全部标签</button>
+            ${allTags.map(tag => `
+                <button type="button" class="sttm-chip sttm-chip-sub ${activeTag === tag ? 'active' : ''}" data-tag="${escapeHtml(tag)}">
+                    # ${escapeHtml(tag)}
+                </button>
+            `).join('')}
+        `;
+        tagBar.querySelectorAll('[data-tag]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                activeTag = btn.dataset.tag || '';
+                renderFilterBars();
+                renderGrid();
+            });
+        });
+    }
+}
+
+function getFilteredThemes() {
+    const q = searchQuery.trim().toLowerCase();
+    const list = cachedThemes.filter(theme => {
+        const meta = getThemeMeta(theme.name);
+        if (activeCategory === 'fav' && !meta.favorite) return false;
+        if (activeCategory === 'uncategorized' && meta.category) return false;
+        if (activeCategory.startsWith('cat:')) {
+            if (meta.category !== activeCategory.slice(4)) return false;
+        }
+        if (activeTag && !meta.tags.includes(activeTag)) return false;
+
+        if (q) {
+            const haystack = [theme.name, meta.category, meta.note, ...meta.tags].join(' ').toLowerCase();
+            if (!haystack.includes(q)) return false;
+        }
+        return true;
+    });
+
+    list.sort((a, b) => {
+        const ma = getThemeMeta(a.name);
+        const mb = getThemeMeta(b.name);
+        if (sortMode === 'fav_first') {
+            if (ma.favorite !== mb.favorite) return ma.favorite ? -1 : 1;
+            return a.name.localeCompare(b.name, 'zh-CN');
+        }
+        if (sortMode === 'name_desc') return b.name.localeCompare(a.name, 'zh-CN');
+        return a.name.localeCompare(b.name, 'zh-CN');
+    });
+    return list;
+}
+
 function renderAutoPreviewHtml(theme) {
     const bg = theme.chat_tint_color || theme.blur_tint_color || '#1b1d26';
-    const userBg = theme.user_mes_blur_tint_color || 'rgba(91, 124, 250, 0.22)';
+    const userBg = theme.user_mes_blur_tint_color || 'rgba(99, 102, 241, 0.24)';
     const botBg = theme.bot_mes_blur_tint_color || 'rgba(255, 255, 255, 0.08)';
     const text = theme.main_text_color || '#e6e8ef';
     const quote = theme.quote_text_color || '#f5d08a';
@@ -260,7 +451,7 @@ function renderAutoPreviewHtml(theme) {
                     <em style="color:${escapeHtml(italic)};"> *微风拂过*</em>
                 </div>
                 <div class="sttm-mock-msg" style="background:${escapeHtml(userBg)}; color:${escapeHtml(text)};">
-                    主文字与气泡配色预览
+                    配色与气泡预览
                 </div>
             </div>
             <div class="sttm-swatches">${swatches}</div>
@@ -268,68 +459,13 @@ function renderAutoPreviewHtml(theme) {
     `;
 }
 
-function renderFilterBar() {
-    const bar = document.getElementById('sttm-filter-bar');
-    if (!bar) return;
-
-    const tags = getAllTags();
-    const chips = [
-        { key: 'all', label: `全部 (${cachedThemes.length})` },
-        { key: 'fav', label: '⭐ 收藏' },
-        ...tags.map(tag => ({ key: `tag:${tag}`, label: `# ${tag}` })),
-    ];
-
-    bar.innerHTML = chips.map(c => `
-        <button type="button" class="sttm-chip ${activeFilter === c.key ? 'active' : ''}" data-filter="${escapeHtml(c.key)}">
-            ${escapeHtml(c.label)}
-        </button>
-    `).join('');
-
-    bar.querySelectorAll('.sttm-chip').forEach(btn => {
-        btn.addEventListener('click', () => {
-            activeFilter = btn.dataset.filter || 'all';
-            renderFilterBar();
-            renderGrid();
-        });
-    });
-}
-
-function getFilteredThemes() {
-    const q = searchQuery.trim().toLowerCase();
-    const list = cachedThemes.filter(theme => {
-        const meta = getThemeMeta(theme.name);
-
-        if (activeFilter === 'fav' && !meta.favorite) return false;
-        if (activeFilter.startsWith('tag:')) {
-            const targetTag = activeFilter.slice(4);
-            if (!meta.tags.includes(targetTag)) return false;
-        }
-
-        if (q) {
-            const haystack = [
-                theme.name,
-                meta.note,
-                ...meta.tags,
-            ].join(' ').toLowerCase();
-            if (!haystack.includes(q)) return false;
-        }
-        return true;
-    });
-
-    list.sort((a, b) => {
-        const ma = getThemeMeta(a.name);
-        const mb = getThemeMeta(b.name);
-        if (sortMode === 'fav_first') {
-            if (ma.favorite !== mb.favorite) return ma.favorite ? -1 : 1;
-            return a.name.localeCompare(b.name, 'zh-CN');
-        }
-        if (sortMode === 'name_desc') {
-            return b.name.localeCompare(a.name, 'zh-CN');
-        }
-        return a.name.localeCompare(b.name, 'zh-CN');
-    });
-
-    return list;
+function updateBatchBar() {
+    const bar = document.getElementById('sttm-batch-bar');
+    const btn = document.getElementById('sttm-btn-batch');
+    if (bar) bar.classList.toggle('sttm-hidden', !batchMode);
+    if (btn) btn.classList.toggle('sttm-btn-active', batchMode);
+    const info = document.getElementById('sttm-batch-info');
+    if (info) info.textContent = `已选 ${selectedThemes.size} 个主题`;
 }
 
 function renderGrid() {
@@ -340,50 +476,49 @@ function renderGrid() {
     const activeName = getActiveThemeName();
     const list = getFilteredThemes();
 
-    if (countBadge) {
-        countBadge.textContent = `${list.length} / ${cachedThemes.length}`;
-    }
+    if (countBadge) countBadge.textContent = `${list.length}/${cachedThemes.length}`;
+    updateBatchBar();
 
     if (list.length === 0) {
-        grid.innerHTML = `<div class="sttm-empty">没有找到匹配的美化主题，试试清空搜索或导入新的 JSON 吧。</div>`;
+        grid.innerHTML = `<div class="sttm-empty">没有找到匹配的美化主题，试试切换分类或导入新的 JSON 吧。</div>`;
         return;
     }
 
     grid.innerHTML = list.map(theme => {
         const meta = getThemeMeta(theme.name);
         const isActive = theme.name === activeName;
-        const hasCss = Boolean(theme.custom_css && String(theme.custom_css).trim().length > 0);
+        const isSelected = selectedThemes.has(theme.name);
         const previewHtml = meta.preview
             ? `<img class="sttm-preview-img" src="${escapeHtml(meta.preview)}" alt="${escapeHtml(theme.name)}" loading="lazy" />`
             : renderAutoPreviewHtml(theme);
 
-        const tagsHtml = meta.tags.length > 0
-            ? meta.tags.map(t => `<span class="sttm-tag-pill">${escapeHtml(t)}</span>`).join('')
-            : `<span class="sttm-tag-pill" style="opacity:0.45;">未分类</span>`;
+        const tagsHtml = meta.tags.map(t => `<span class="sttm-tag-pill">#${escapeHtml(t)}</span>`).join('');
 
         return `
-            <div class="sttm-card ${isActive ? 'sttm-active' : ''}" data-theme="${escapeHtml(theme.name)}">
-                <div class="sttm-preview" title="点击应用此主题">
+            <div class="sttm-card ${isActive ? 'sttm-active' : ''} ${batchMode && isSelected ? 'sttm-selected' : ''}" data-theme="${escapeHtml(theme.name)}">
+                <div class="sttm-preview" title="${batchMode ? '点击勾选' : '点击应用此主题'}">
                     ${previewHtml}
-                    ${isActive ? '<span class="sttm-badge-active">当前使用</span>' : ''}
-                    <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏/取消收藏">
+                    ${batchMode
+                        ? `<div class="sttm-batch-check ${isSelected ? 'checked' : ''}">${isSelected ? '✓' : ''}</div>`
+                        : (isActive ? '<span class="sttm-badge-active">当前</span>' : '')}
+                    <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
                         ${meta.favorite ? '★' : '☆'}
                     </button>
                 </div>
                 <div class="sttm-card-content">
                     <div class="sttm-card-name-row">
                         <div class="sttm-card-name" title="${escapeHtml(theme.name)}">${escapeHtml(theme.name)}</div>
-                        ${hasCss ? '<span class="sttm-css-tag">CSS</span>' : ''}
+                        ${meta.category ? `<span class="sttm-cat-badge">${escapeHtml(meta.category)}</span>` : ''}
                     </div>
-                    <div class="sttm-card-tags">${tagsHtml}</div>
+                    ${tagsHtml ? `<div class="sttm-card-tags">${tagsHtml}</div>` : ''}
                     <div class="sttm-card-note" title="${escapeHtml(meta.note)}">${escapeHtml(meta.note || '暂无备注')}</div>
                     <div class="sttm-card-actions">
                         <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-primary sttm-apply-btn" data-action="apply">
-                            ${isActive ? '重新应用' : '应用'}
+                            ${isActive ? '重用' : '应用'}
                         </button>
-                        <button type="button" class="sttm-btn sttm-btn-sm" data-action="edit" title="编辑标签/备注/预览图">编辑</button>
-                        <button type="button" class="sttm-btn sttm-btn-sm" data-action="export" title="导出 JSON">导出</button>
-                        <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-danger" data-action="delete" title="删除主题">删</button>
+                        <button type="button" class="sttm-btn sttm-btn-sm" data-action="edit">编辑</button>
+                        <button type="button" class="sttm-btn sttm-btn-sm" data-action="export">导出</button>
+                        <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-danger" data-action="delete">删</button>
                     </div>
                 </div>
             </div>
@@ -394,9 +529,19 @@ function renderGrid() {
         const themeName = card.dataset.theme;
         const themeObj = cachedThemes.find(t => t.name === themeName);
 
+        const toggleSelect = () => {
+            if (selectedThemes.has(themeName)) selectedThemes.delete(themeName);
+            else selectedThemes.add(themeName);
+            renderGrid();
+        };
+
         card.querySelector('.sttm-preview')?.addEventListener('click', (e) => {
             if (e.target.closest('[data-action="fav"]')) return;
-            applyThemeByName(themeName);
+            if (batchMode) {
+                toggleSelect();
+            } else {
+                applyThemeByName(themeName);
+            }
         });
 
         card.querySelector('[data-action="fav"]')?.addEventListener('click', (e) => {
@@ -407,12 +552,11 @@ function renderGrid() {
         });
 
         card.querySelector('[data-action="apply"]')?.addEventListener('click', () => {
-            applyThemeByName(themeName);
+            if (batchMode) toggleSelect();
+            else applyThemeByName(themeName);
         });
 
-        card.querySelector('[data-action="edit"]')?.addEventListener('click', () => {
-            openEditSubmodal(themeName);
-        });
+        card.querySelector('[data-action="edit"]')?.addEventListener('click', () => openEditSubmodal(themeName));
 
         card.querySelector('[data-action="export"]')?.addEventListener('click', () => {
             if (!themeObj || Object.keys(themeObj).length <= 1) {
@@ -423,13 +567,12 @@ function renderGrid() {
         });
 
         card.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
-            if (!confirm(`确定要从酒馆中永久删除主题「${themeName}」吗？\n（内置主题可能无法被删除）`)) {
-                return;
-            }
+            if (!confirm(`确定要从酒馆中永久删除主题「${themeName}」吗？`)) return;
             try {
                 await deleteThemeOnServer(themeName);
                 const settings = getSettings();
                 delete settings.meta[themeName];
+                selectedThemes.delete(themeName);
                 saveSettings();
                 await refreshAll();
                 notify(`已删除主题：${themeName}`, 'success');
@@ -452,17 +595,97 @@ function downloadJson(filename, obj) {
     URL.revokeObjectURL(url);
 }
 
-/* ---------- 编辑单个主题元数据 ---------- */
+/* ---------- 分类管理子弹窗 ---------- */
+
+function openCategorySubmodal() {
+    renderCategoryManageList();
+    document.getElementById('sttm-cat-backdrop').classList.remove('sttm-hidden');
+}
+
+function closeCategorySubmodal() {
+    document.getElementById('sttm-cat-backdrop')?.classList.add('sttm-hidden');
+}
+
+function renderCategoryManageList() {
+    const settings = getSettings();
+    const listEl = document.getElementById('sttm-cat-list');
+    if (!listEl) return;
+
+    if (!settings.categories.length) {
+        listEl.innerHTML = `<div class="sttm-help">还没有自定义分类，在上方输入名称添加吧。</div>`;
+        return;
+    }
+
+    listEl.innerHTML = settings.categories.map(cat => `
+        <div class="sttm-cat-item" data-cat-name="${escapeHtml(cat)}">
+            <span>📁 ${escapeHtml(cat)}</span>
+            <div class="sttm-row">
+                <button type="button" class="sttm-btn sttm-btn-sm" data-cat-act="rename">改名</button>
+                <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-danger" data-cat-act="del">删除</button>
+            </div>
+        </div>
+    `).join('');
+
+    listEl.querySelectorAll('.sttm-cat-item').forEach(item => {
+        const catName = item.dataset.catName;
+        item.querySelector('[data-cat-act="rename"]')?.addEventListener('click', () => {
+            const next = prompt(`重命名分类「${catName}」：`, catName)?.trim();
+            if (!next || next === catName) return;
+            if (settings.categories.includes(next)) {
+                notify('该分类名已存在', 'warning');
+                return;
+            }
+            settings.categories = settings.categories.map(c => (c === catName ? next : c));
+            for (const key of Object.keys(settings.meta)) {
+                if (settings.meta[key]?.category === catName) {
+                    settings.meta[key].category = next;
+                }
+            }
+            if (activeCategory === `cat:${catName}`) activeCategory = `cat:${next}`;
+            saveSettings();
+            renderCategoryManageList();
+            renderFilterBars();
+            renderGrid();
+        });
+
+        item.querySelector('[data-cat-act="del"]')?.addEventListener('click', () => {
+            if (!confirm(`删除分类「${catName}」？（不会删除里面的主题，主题会变为未分类）`)) return;
+            settings.categories = settings.categories.filter(c => c !== catName);
+            for (const key of Object.keys(settings.meta)) {
+                if (settings.meta[key]?.category === catName) {
+                    settings.meta[key].category = '';
+                }
+            }
+            if (activeCategory === `cat:${catName}`) activeCategory = 'all';
+            saveSettings();
+            renderCategoryManageList();
+            renderFilterBars();
+            renderGrid();
+        });
+    });
+}
+
+/* ---------- 编辑单个主题（含分类、标签、预览图、CSS 查看与另存） ---------- */
 
 function openEditSubmodal(themeName) {
     editingThemeName = themeName;
+    const settings = getSettings();
     const meta = getThemeMeta(themeName);
-    const backdrop = document.getElementById('sttm-edit-backdrop');
-    document.getElementById('sttm-edit-title').textContent = `编辑美化信息：${themeName}`;
+    const themeObj = cachedThemes.find(t => t.name === themeName);
+
+    document.getElementById('sttm-edit-title').textContent = `编辑美化：${themeName}`;
+
+    const catSelect = document.getElementById('sttm-edit-category');
+    catSelect.innerHTML = `<option value="">（未分类）</option>` +
+        settings.categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    catSelect.value = meta.category || '';
+
     document.getElementById('sttm-edit-tags').value = meta.tags.join(', ');
     document.getElementById('sttm-edit-note').value = meta.note;
     document.getElementById('sttm-edit-preview').value = meta.preview;
-    backdrop.classList.remove('sttm-hidden');
+    document.getElementById('sttm-edit-css').value = themeObj?.custom_css || '';
+
+    document.getElementById('sttm-edit-backdrop').classList.remove('sttm-hidden');
 }
 
 function closeEditSubmodal() {
@@ -484,8 +707,7 @@ function compressImageFile(file, maxWidth = 480, quality = 0.78) {
                 const canvas = document.createElement('canvas');
                 canvas.width = w;
                 canvas.height = h;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, w, h);
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
                 resolve(canvas.toDataURL('image/jpeg', quality));
             };
             img.src = reader.result;
@@ -494,24 +716,59 @@ function compressImageFile(file, maxWidth = 480, quality = 0.78) {
     });
 }
 
-/* ---------- 批量导入主题 JSON ---------- */
+/* ---------- 插件外观与位置微调子弹窗 ---------- */
+
+function openAppearanceSubmodal() {
+    const { ui } = getSettings();
+    const paletteGrid = document.getElementById('sttm-palette-grid');
+    paletteGrid.innerHTML = Object.entries(THEME_PRESETS).map(([key, p]) => `
+        <button type="button" class="sttm-palette-item ${ui.themeKey === key && !ui.customAccent ? 'active' : ''}" data-theme-key="${key}">
+            <span class="sttm-palette-dot" style="background:${p.accent};"></span>
+            <span>${p.label}</span>
+        </button>
+    `).join('');
+
+    paletteGrid.querySelectorAll('.sttm-palette-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const s = getSettings();
+            s.ui.themeKey = btn.dataset.themeKey;
+            s.ui.customAccent = '';
+            saveSettings();
+            applyUiAppearance();
+            openAppearanceSubmodal();
+        });
+    });
+
+    const colorInput = document.getElementById('sttm-custom-color');
+    const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.indigo;
+    colorInput.value = ui.customAccent || activePreset.accent;
+
+    document.getElementById('sttm-pos-select').value = ui.position || 'bottom';
+    document.getElementById('sttm-height-select').value = String(ui.heightPct || 76);
+    document.getElementById('sttm-offset-range').value = String(ui.extraTopPx || 0);
+    document.getElementById('sttm-offset-val').textContent = `${ui.extraTopPx || 0}px`;
+
+    document.getElementById('sttm-appear-backdrop').classList.remove('sttm-hidden');
+}
+
+function closeAppearanceSubmodal() {
+    document.getElementById('sttm-appear-backdrop')?.classList.add('sttm-hidden');
+}
+
+/* ---------- 批量导入 & GitHub 备份恢复 ---------- */
 
 async function handleBatchImportFiles(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
-
     let successCount = 0;
     const errors = [];
 
     for (const file of files) {
         try {
-            const text = await file.text();
-            const parsed = JSON.parse(text);
+            const parsed = JSON.parse(await file.text());
             const items = Array.isArray(parsed) ? parsed : [parsed];
             for (const item of items) {
-                if (!item.name) {
-                    item.name = file.name.replace(/\.json$/i, '');
-                }
+                if (!item.name) item.name = file.name.replace(/\.json$/i, '');
                 await saveThemeToServer(item);
                 successCount++;
             }
@@ -519,17 +776,10 @@ async function handleBatchImportFiles(fileList) {
             errors.push(`${file.name}: ${err.message}`);
         }
     }
-
     await refreshAll();
-    if (successCount > 0) {
-        notify(`成功导入 ${successCount} 个美化主题`, 'success');
-    }
-    if (errors.length > 0) {
-        notify(`部分导入失败：${errors.join('；')}`, 'warning');
-    }
+    if (successCount > 0) notify(`成功导入 ${successCount} 个美化主题`, 'success');
+    if (errors.length > 0) notify(`部分导入失败：${errors.join('；')}`, 'warning');
 }
-
-/* ---------- GitHub 私有库备份 & 恢复 ---------- */
 
 function openSyncSubmodal() {
     const settings = getSettings();
@@ -537,7 +787,7 @@ function openSyncSubmodal() {
     document.getElementById('sttm-gh-branch').value = settings.github.branch || 'main';
     document.getElementById('sttm-gh-path').value = settings.github.filePath || 'st-theme-backup.json';
     document.getElementById('sttm-gh-token').value = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
-    setSyncStatus('配置好 GitHub 仓库与 Token 后，即可一键云端备份或恢复。');
+    setSyncStatus('配置好 GitHub 私有仓库与 Token 后，即可一键备份全部美化、分类、标签与外观配置。');
     document.getElementById('sttm-sync-backdrop').classList.remove('sttm-hidden');
 }
 
@@ -560,41 +810,40 @@ function readAndSaveGitHubConfig() {
     settings.github = { repo, branch, filePath };
     saveSettings();
 
-    if (token) {
-        localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-        localStorage.removeItem(TOKEN_STORAGE_KEY);
-    }
-
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
     return { repo, branch, filePath, token };
 }
 
 function buildBackupPayload() {
     const settings = getSettings();
-    // 仅备份有完整配置的主题（排除只有 name 的兜底项）
     const validThemes = cachedThemes.filter(t => t && t.name && Object.keys(t).length > 1);
     return {
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         themeCount: validThemes.length,
+        categories: settings.categories,
+        ui: settings.ui,
         meta: settings.meta,
         themes: validThemes,
     };
 }
 
 async function applyBackupPayload(payload, overwriteExisting = false) {
-    if (!payload || typeof payload !== 'object') {
-        throw new Error('备份文件格式无效');
-    }
+    if (!payload || typeof payload !== 'object') throw new Error('备份文件格式无效');
     const settings = getSettings();
 
-    if (payload.meta && typeof payload.meta === 'object') {
-        settings.meta = {
-            ...settings.meta,
-            ...payload.meta,
-        };
-        saveSettings();
+    if (Array.isArray(payload.categories)) {
+        settings.categories = Array.from(new Set([...settings.categories, ...payload.categories]));
     }
+    if (payload.ui && typeof payload.ui === 'object') {
+        settings.ui = { ...settings.ui, ...payload.ui };
+    }
+    if (payload.meta && typeof payload.meta === 'object') {
+        settings.meta = { ...settings.meta, ...payload.meta };
+    }
+    saveSettings();
+    applyUiAppearance();
 
     const existingNames = new Set(cachedThemes.map(t => t.name));
     let imported = 0;
@@ -618,64 +867,39 @@ async function applyBackupPayload(payload, overwriteExisting = false) {
 
 async function backupToGitHub() {
     const { repo, branch, filePath, token } = readAndSaveGitHubConfig();
-    if (!repo || !repo.includes('/')) {
-        setSyncStatus('请填写正确的仓库名，格式为：用户名/仓库名');
-        return;
-    }
-    if (!token) {
-        setSyncStatus('请先填写 GitHub Personal Access Token（需要 Contents 读写权限）。');
-        return;
-    }
+    if (!repo || !repo.includes('/')) return setSyncStatus('请填写正确的仓库名，格式为：用户名/仓库名');
+    if (!token) return setSyncStatus('请先填写 GitHub Personal Access Token（需 Contents 读写权限）。');
 
     setSyncStatus('正在打包主题并连接 GitHub...');
     try {
         await fetchInstalledThemes();
         const payload = buildBackupPayload();
-        const jsonText = JSON.stringify(payload, null, 2);
         const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}`;
-
         const commonHeaders = {
             Accept: 'application/vnd.github+json',
             Authorization: `Bearer ${token}`,
             'X-GitHub-Api-Version': '2022-11-28',
         };
 
-        // 先检查远端是否已存在文件以获取 sha
-        let sha = undefined;
-        const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, {
-            headers: commonHeaders,
-        });
-        if (getRes.ok) {
-            const existing = await getRes.json();
-            sha = existing.sha;
-        } else if (getRes.status !== 404) {
-            const errText = await getRes.text();
-            throw new Error(`检查远端文件失败 (${getRes.status}): ${errText}`);
-        }
+        let sha;
+        const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers: commonHeaders });
+        if (getRes.ok) sha = (await getRes.json()).sha;
+        else if (getRes.status !== 404) throw new Error(`检查远端文件失败 (${getRes.status})`);
 
         const nowLabel = new Date().toLocaleString('zh-CN', { hour12: false });
-        const putBody = {
-            message: `Backup SillyTavern themes (${nowLabel})`,
-            content: utf8ToBase64(jsonText),
-            branch,
-            ...(sha ? { sha } : {}),
-        };
-
         const putRes = await fetch(apiUrl, {
             method: 'PUT',
-            headers: {
-                ...commonHeaders,
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(putBody),
+            headers: { ...commonHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: `Backup SillyTavern themes (${nowLabel})`,
+                content: utf8ToBase64(JSON.stringify(payload, null, 2)),
+                branch,
+                ...(sha ? { sha } : {}),
+            }),
         });
+        if (!putRes.ok) throw new Error(`上传失败 (${putRes.status}): ${await putRes.text()}`);
 
-        if (!putRes.ok) {
-            const errText = await putRes.text();
-            throw new Error(`上传失败 (${putRes.status}): ${errText}`);
-        }
-
-        setSyncStatus(`✅ 备份成功！已上传 ${payload.themeCount} 个美化主题及全部标签/备注到 ${repo}/${filePath}`);
+        setSyncStatus(`✅ 备份成功！已上传 ${payload.themeCount} 个美化主题及分类/备注到 ${repo}/${filePath}`);
         notify('已成功备份到 GitHub', 'success');
     } catch (err) {
         setSyncStatus(`❌ ${err.message}`);
@@ -685,14 +909,10 @@ async function backupToGitHub() {
 
 async function restoreFromGitHub() {
     const { repo, branch, filePath, token } = readAndSaveGitHubConfig();
-    if (!repo || !repo.includes('/')) {
-        setSyncStatus('请填写正确的仓库名，格式为：用户名/仓库名');
-        return;
-    }
+    if (!repo || !repo.includes('/')) return setSyncStatus('请填写正确的仓库名，格式为：用户名/仓库名');
 
     const overwrite = document.getElementById('sttm-gh-overwrite')?.checked || false;
     setSyncStatus('正在从 GitHub 拉取备份文件...');
-
     try {
         const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}?ref=${encodeURIComponent(branch)}`;
         const headers = {
@@ -700,31 +920,23 @@ async function restoreFromGitHub() {
             'X-GitHub-Api-Version': '2022-11-28',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
         };
-
         const res = await fetch(apiUrl, { headers });
-        if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(`拉取失败 (${res.status}): ${errText}`);
-        }
+        if (!res.ok) throw new Error(`拉取失败 (${res.status}): ${await res.text()}`);
 
         const data = await res.json();
         let rawText = '';
-
         if (data.content) {
             rawText = base64ToUtf8(data.content);
         } else if (data.sha) {
-            // 文件大于 1MB 时通过 Git Blob API 获取
             const blobRes = await fetch(`https://api.github.com/repos/${repo}/git/blobs/${data.sha}`, { headers });
             if (!blobRes.ok) throw new Error(`读取大文件失败 (${blobRes.status})`);
-            const blobData = await blobRes.json();
-            rawText = base64ToUtf8(blobData.content || '');
+            rawText = base64ToUtf8((await blobRes.json()).content || '');
         } else {
             throw new Error('远端文件内容为空');
         }
 
-        const payload = JSON.parse(rawText);
-        const { imported, skipped } = await applyBackupPayload(payload, overwrite);
-        setSyncStatus(`✅ 恢复完成！导入 ${imported} 个主题，跳过已存在 ${skipped} 个，分类与备注已同步。`);
+        const { imported, skipped } = await applyBackupPayload(JSON.parse(rawText), overwrite);
+        setSyncStatus(`✅ 恢复完成！导入 ${imported} 个主题，跳过已存在 ${skipped} 个。`);
         notify(`已从 GitHub 恢复 ${imported} 个主题`, 'success');
     } catch (err) {
         setSyncStatus(`❌ ${err.message}`);
@@ -732,7 +944,7 @@ async function restoreFromGitHub() {
     }
 }
 
-/* ---------- 弹窗 DOM 构建与挂载 ---------- */
+/* ---------- 弹窗 DOM 构建与事件绑定 ---------- */
 
 function buildModalDom() {
     if (document.getElementById('sttm-overlay')) return;
@@ -744,59 +956,146 @@ function buildModalDom() {
         <div class="sttm-modal" role="dialog" aria-modal="true" aria-label="酒馆美化管理器">
             <div class="sttm-header">
                 <div class="sttm-title-group">
-                    <h2 class="sttm-title">🎨 酒馆美化管理器</h2>
+                    <h2 class="sttm-title">🎨 美化管理器</h2>
                     <span id="sttm-count-badge" class="sttm-count-badge">0</span>
                 </div>
                 <div class="sttm-header-actions">
-                    <button type="button" id="sttm-btn-import" class="sttm-btn">📥 批量导入 JSON</button>
+                    <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm" style="display:none;">↩️ 上个主题</button>
+                    <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm">📥 导入</button>
                     <input type="file" id="sttm-file-import" accept=".json,application/json" multiple style="display:none;" />
-                    <button type="button" id="sttm-btn-sync" class="sttm-btn">☁️ GitHub 备份/同步</button>
-                    <button type="button" id="sttm-btn-refresh" class="sttm-btn" title="重新读取主题列表">🔄</button>
+                    <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">☑️ 批量</button>
+                    <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">📋 列表</button>
+                    <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">🎨 主题色/位置</button>
+                    <button type="button" id="sttm-btn-sync" class="sttm-btn sttm-btn-sm">☁️ 备份</button>
                     <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
                 </div>
             </div>
 
             <div class="sttm-toolbar">
                 <div class="sttm-search-row">
-                    <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名称、标签或备注..." />
-                    <select id="sttm-sort" class="sttm-select" title="排序方式">
+                    <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
+                    <select id="sttm-sort" class="sttm-select" title="排序">
                         <option value="fav_first">收藏优先</option>
                         <option value="name_asc">名称 A → Z</option>
                         <option value="name_desc">名称 Z → A</option>
                     </select>
+                    <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm" title="刷新">🔄</button>
                 </div>
-                <div id="sttm-filter-bar" class="sttm-filter-bar"></div>
+                <div id="sttm-cat-bar" class="sttm-filter-row"></div>
+                <div id="sttm-tag-bar" class="sttm-filter-row"></div>
+            </div>
+
+            <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden">
+                <span id="sttm-batch-info">已选 0 个主题</span>
+                <div class="sttm-row">
+                    <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选当前</button>
+                    <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
+                    <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
+                    <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出选中</button>
+                    <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">批量删</button>
+                </div>
             </div>
 
             <div class="sttm-body">
                 <div id="sttm-grid" class="sttm-grid"></div>
             </div>
 
-            <!-- 编辑元数据子弹窗 -->
+            <!-- 分类管理子弹窗 -->
+            <div id="sttm-cat-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+                <div class="sttm-submodal">
+                    <h3>📁 管理美化分类</h3>
+                    <div class="sttm-row">
+                        <input type="text" id="sttm-new-cat-input" class="sttm-input" style="flex:1;" placeholder="输入新分类名称（如：古风、极简）" />
+                        <button type="button" id="sttm-btn-add-cat" class="sttm-btn sttm-btn-primary">添加</button>
+                    </div>
+                    <div id="sttm-cat-list" class="sttm-cat-list"></div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
+                        <button type="button" id="sttm-cat-close" class="sttm-btn">完成</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 编辑单个主题子弹窗 -->
             <div id="sttm-edit-backdrop" class="sttm-submodal-backdrop sttm-hidden">
                 <div class="sttm-submodal">
-                    <h3 id="sttm-edit-title">编辑美化信息</h3>
+                    <h3 id="sttm-edit-title">编辑美化</h3>
                     <div class="sttm-field">
-                        <label>标签（用逗号分隔）</label>
+                        <label>所属分类</label>
+                        <select id="sttm-edit-category" class="sttm-select"></select>
+                    </div>
+                    <div class="sttm-field">
+                        <label>标签（逗号分隔）</label>
                         <input type="text" id="sttm-edit-tags" class="sttm-input" placeholder="例如：深色, 阅读向, 手机适配" />
-                        <div class="sttm-preset-tags" id="sttm-preset-tags"></div>
+                        <div class="sttm-row" id="sttm-preset-tags"></div>
                     </div>
                     <div class="sttm-field">
                         <label>备注</label>
-                        <textarea id="sttm-edit-note" class="sttm-textarea" rows="3" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
+                        <textarea id="sttm-edit-note" class="sttm-textarea" rows="2" placeholder="记录搭配的背景图、字体或使用心得..."></textarea>
                     </div>
                     <div class="sttm-field">
-                        <label>预览图（可填图片链接，或上传本地截图自动压缩）</label>
+                        <label>预览图（链接或上传本地截图自动压缩）</label>
                         <div class="sttm-row">
-                            <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="https://... 或留空使用自动配色预览" />
+                            <input type="text" id="sttm-edit-preview" class="sttm-input" style="flex:1;" placeholder="留空则使用自动配色预览" />
                             <button type="button" id="sttm-btn-upload-img" class="sttm-btn sttm-btn-sm">选图</button>
                             <button type="button" id="sttm-btn-clear-img" class="sttm-btn sttm-btn-sm">清空</button>
                             <input type="file" id="sttm-file-img" accept="image/*" style="display:none;" />
                         </div>
                     </div>
-                    <div class="sttm-row" style="justify-content:flex-end; margin-top:4px;">
+                    <div class="sttm-field">
+                        <label>Custom CSS 预览（可一键复制或另存副本）</label>
+                        <textarea id="sttm-edit-css" class="sttm-textarea" rows="3" readonly placeholder="该主题不含 Custom CSS"></textarea>
+                        <div class="sttm-row">
+                            <button type="button" id="sttm-btn-copy-css" class="sttm-btn sttm-btn-sm">📋 复制 CSS</button>
+                            <button type="button" id="sttm-btn-dup-theme" class="sttm-btn sttm-btn-sm">📄 另存为副本</button>
+                        </div>
+                    </div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
                         <button type="button" id="sttm-edit-cancel" class="sttm-btn">取消</button>
                         <button type="button" id="sttm-edit-save" class="sttm-btn sttm-btn-primary">保存</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 插件外观主题色 & 位置微调子弹窗 -->
+            <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden">
+                <div class="sttm-submodal">
+                    <h3>🎨 插件主题色 & 屏幕位置</h3>
+                    <div class="sttm-field">
+                        <label>预设主题色</label>
+                        <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
+                    </div>
+                    <div class="sttm-field">
+                        <label>自定义强调色（覆盖预设色）</label>
+                        <div class="sttm-row">
+                            <input type="color" id="sttm-custom-color" style="width:44px; height:32px; border:none; background:none; cursor:pointer;" />
+                            <span class="sttm-help">点色块挑选你喜欢的任意颜色</span>
+                        </div>
+                    </div>
+                    <div class="sttm-row">
+                        <div class="sttm-field" style="flex:1;">
+                            <label>弹窗停靠位置</label>
+                            <select id="sttm-pos-select" class="sttm-select">
+                                <option value="bottom">偏下（单手友好，推荐小米15 Pro等大屏）</option>
+                                <option value="center">屏幕正中</option>
+                                <option value="top">顶栏下方</option>
+                            </select>
+                        </div>
+                        <div class="sttm-field" style="flex:1;">
+                            <label>弹窗高度</label>
+                            <select id="sttm-height-select" class="sttm-select">
+                                <option value="65">紧凑 (65%)</option>
+                                <option value="76">适中 (76%)</option>
+                                <option value="86">大屏 (86%)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="sttm-field">
+                        <label>顶部额外下移微调：<strong id="sttm-offset-val">0px</strong></label>
+                        <input type="range" id="sttm-offset-range" min="0" max="140" step="4" value="0" />
+                        <div class="sttm-help">如果换了某些魔改顶栏的酒馆美化觉得框偏高，向右拉动滑块即可往下移。</div>
+                    </div>
+                    <div class="sttm-row" style="justify-content:flex-end;">
+                        <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
                     </div>
                 </div>
             </div>
@@ -806,10 +1105,10 @@ function buildModalDom() {
                 <div class="sttm-submodal">
                     <h3>☁️ GitHub 私有库备份 & 同步</h3>
                     <div class="sttm-help">
-                        把你所有的美化 JSON、分类标签、收藏与备注一键打包备份到自己的 GitHub 私有仓库；Token 仅保存在当前浏览器本地，不会随备份文件上传。
+                        将美化 JSON、分类、标签、收藏、备注与插件配色打包备份到 GitHub 私有仓库；Token 仅存本地浏览器。
                     </div>
                     <div class="sttm-field">
-                        <label>备份仓库（格式：用户名/仓库名）</label>
+                        <label>备份仓库（用户名/仓库名）</label>
                         <input type="text" id="sttm-gh-repo" class="sttm-input" placeholder="例如：yourname/my-st-themes-backup" />
                     </div>
                     <div class="sttm-row">
@@ -823,20 +1122,20 @@ function buildModalDom() {
                         </div>
                     </div>
                     <div class="sttm-field">
-                        <label>GitHub Personal Access Token（需具备该仓库 Contents 读写权限）</label>
+                        <label>GitHub Token（Contents 读写权限）</label>
                         <input type="password" id="sttm-gh-token" class="sttm-input" placeholder="github_pat_..." />
                     </div>
                     <label class="sttm-row" style="font-size:12px; cursor:pointer;">
                         <input type="checkbox" id="sttm-gh-overwrite" />
-                        <span>恢复时覆盖本地已存在的同名主题（默认仅导入缺失主题）</span>
+                        <span>恢复时覆盖本地同名主题（默认跳过已存在）</span>
                     </label>
                     <div class="sttm-row">
                         <button type="button" id="sttm-btn-gh-backup" class="sttm-btn sttm-btn-primary" style="flex:1;">⬆️ 备份到 GitHub</button>
                         <button type="button" id="sttm-btn-gh-restore" class="sttm-btn" style="flex:1;">⬇️ 从 GitHub 恢复</button>
                     </div>
                     <div class="sttm-row">
-                        <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">💾 导出本地备份包</button>
-                        <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">📂 导入本地备份包</button>
+                        <button type="button" id="sttm-btn-local-backup" class="sttm-btn sttm-btn-sm" style="flex:1;">💾 本地导出备份</button>
+                        <button type="button" id="sttm-btn-local-restore" class="sttm-btn sttm-btn-sm" style="flex:1;">📂 本地恢复备份</button>
                         <input type="file" id="sttm-file-local-restore" accept=".json,application/json" style="display:none;" />
                     </div>
                     <div id="sttm-sync-status" class="sttm-sync-status"></div>
@@ -850,12 +1149,12 @@ function buildModalDom() {
 
     document.body.appendChild(overlay);
 
-    // 预设快捷标签
+    // 快捷标签
     const presetContainer = document.getElementById('sttm-preset-tags');
     PRESET_TAGS.forEach(tag => {
         const chip = document.createElement('button');
         chip.type = 'button';
-        chip.className = 'sttm-chip';
+        chip.className = 'sttm-chip sttm-chip-sub';
         chip.textContent = `+ ${tag}`;
         chip.addEventListener('click', () => {
             const input = document.getElementById('sttm-edit-tags');
@@ -868,10 +1167,35 @@ function buildModalDom() {
         presetContainer.appendChild(chip);
     });
 
-    // 关闭弹窗
+    // 顶栏按钮事件
     document.getElementById('sttm-btn-close').addEventListener('click', closeManager);
     overlay.addEventListener('click', (e) => {
         if (e.target === overlay) closeManager();
+    });
+    document.getElementById('sttm-btn-undo').addEventListener('click', () => {
+        if (previousThemeName) applyThemeByName(previousThemeName, true);
+    });
+    document.getElementById('sttm-btn-import').addEventListener('click', () => document.getElementById('sttm-file-import').click());
+    document.getElementById('sttm-file-import').addEventListener('change', async (e) => {
+        await handleBatchImportFiles(e.target.files);
+        e.target.value = '';
+    });
+    document.getElementById('sttm-btn-batch').addEventListener('click', () => {
+        batchMode = !batchMode;
+        if (!batchMode) selectedThemes.clear();
+        renderGrid();
+    });
+    document.getElementById('sttm-btn-view').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.viewMode = s.ui.viewMode === 'list' ? 'grid' : 'list';
+        saveSettings();
+        applyUiAppearance();
+    });
+    document.getElementById('sttm-btn-appear').addEventListener('click', openAppearanceSubmodal);
+    document.getElementById('sttm-btn-sync').addEventListener('click', openSyncSubmodal);
+    document.getElementById('sttm-btn-refresh').addEventListener('click', async () => {
+        await refreshAll();
+        notify('主题列表已刷新', 'info');
     });
 
     // 搜索与排序
@@ -884,40 +1208,100 @@ function buildModalDom() {
         renderGrid();
     });
 
-    // 刷新与批量导入
-    document.getElementById('sttm-btn-refresh').addEventListener('click', async () => {
+    // 批量操作栏事件
+    document.getElementById('sttm-batch-all').addEventListener('click', () => {
+        const list = getFilteredThemes();
+        const allSelected = list.every(t => selectedThemes.has(t.name));
+        if (allSelected) list.forEach(t => selectedThemes.delete(t.name));
+        else list.forEach(t => selectedThemes.add(t.name));
+        renderGrid();
+    });
+    document.getElementById('sttm-batch-cat').addEventListener('click', () => {
+        if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
+        const cats = getSettings().categories;
+        const target = prompt(`输入要移入的分类名（留空则为未分类）\n现有分类：${cats.join(' / ')}`);
+        if (target === null) return;
+        const clean = target.trim();
+        if (clean && !cats.includes(clean)) {
+            cats.push(clean);
+        }
+        selectedThemes.forEach(name => updateThemeMeta(name, { category: clean }));
+        renderFilterBars();
+        renderGrid();
+        notify(`已将 ${selectedThemes.size} 个主题移入「${clean || '未分类'}」`, 'success');
+    });
+    document.getElementById('sttm-batch-tag').addEventListener('click', () => {
+        if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
+        const input = prompt('输入要批量添加的标签（多个用逗号分隔）：');
+        if (!input) return;
+        const newTags = input.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        if (!newTags.length) return;
+        selectedThemes.forEach(name => {
+            const meta = getThemeMeta(name);
+            updateThemeMeta(name, { tags: Array.from(new Set([...meta.tags, ...newTags])) });
+        });
+        renderFilterBars();
+        renderGrid();
+        notify(`已为 ${selectedThemes.size} 个主题添加标签`, 'success');
+    });
+    document.getElementById('sttm-batch-export').addEventListener('click', () => {
+        if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
+        const items = cachedThemes.filter(t => selectedThemes.has(t.name) && Object.keys(t).length > 1);
+        if (!items.length) return notify('选中的主题没有完整 JSON 数据', 'warning');
+        downloadJson(`st-themes-selected-${items.length}.json`, items);
+    });
+    document.getElementById('sttm-batch-del').addEventListener('click', async () => {
+        if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
+        if (!confirm(`确定要永久删除选中的 ${selectedThemes.size} 个主题吗？`)) return;
+        const settings = getSettings();
+        let ok = 0;
+        for (const name of Array.from(selectedThemes)) {
+            try {
+                await deleteThemeOnServer(name);
+                delete settings.meta[name];
+                selectedThemes.delete(name);
+                ok++;
+            } catch (err) {
+                console.warn(err);
+            }
+        }
+        saveSettings();
         await refreshAll();
-        notify('主题列表已刷新', 'info');
-    });
-    document.getElementById('sttm-btn-import').addEventListener('click', () => {
-        document.getElementById('sttm-file-import').click();
-    });
-    document.getElementById('sttm-file-import').addEventListener('change', async (e) => {
-        await handleBatchImportFiles(e.target.files);
-        e.target.value = '';
+        notify(`已批量删除 ${ok} 个主题`, 'success');
     });
 
-    // 编辑子弹窗事件
+    // 分类管理事件
+    document.getElementById('sttm-cat-close').addEventListener('click', closeCategorySubmodal);
+    document.getElementById('sttm-btn-add-cat').addEventListener('click', () => {
+        const input = document.getElementById('sttm-new-cat-input');
+        const name = input.value.trim();
+        if (!name) return;
+        const settings = getSettings();
+        if (settings.categories.includes(name)) return notify('该分类已存在', 'warning');
+        settings.categories.push(name);
+        saveSettings();
+        input.value = '';
+        renderCategoryManageList();
+        renderFilterBars();
+    });
+
+    // 编辑主题事件
     document.getElementById('sttm-edit-cancel').addEventListener('click', closeEditSubmodal);
     document.getElementById('sttm-edit-save').addEventListener('click', () => {
         if (!editingThemeName) return;
-        const tags = document.getElementById('sttm-edit-tags').value
-            .split(/[,，]/)
-            .map(s => s.trim())
-            .filter(Boolean);
-        const uniqueTags = Array.from(new Set(tags));
+        const category = document.getElementById('sttm-edit-category').value;
+        const tags = Array.from(new Set(
+            document.getElementById('sttm-edit-tags').value.split(/[,，]/).map(s => s.trim()).filter(Boolean)
+        ));
         const note = document.getElementById('sttm-edit-note').value.trim();
         const preview = document.getElementById('sttm-edit-preview').value.trim();
-        updateThemeMeta(editingThemeName, { tags: uniqueTags, note, preview });
+        updateThemeMeta(editingThemeName, { category, tags, note, preview });
         closeEditSubmodal();
-        renderFilterBar();
+        renderFilterBars();
         renderGrid();
         notify('已保存美化信息', 'success');
     });
-
-    document.getElementById('sttm-btn-upload-img').addEventListener('click', () => {
-        document.getElementById('sttm-file-img').click();
-    });
+    document.getElementById('sttm-btn-upload-img').addEventListener('click', () => document.getElementById('sttm-file-img').click());
     document.getElementById('sttm-btn-clear-img').addEventListener('click', () => {
         document.getElementById('sttm-edit-preview').value = '';
     });
@@ -925,57 +1309,115 @@ function buildModalDom() {
         const file = e.target.files?.[0];
         if (!file) return;
         try {
-            const dataUrl = await compressImageFile(file);
-            document.getElementById('sttm-edit-preview').value = dataUrl;
-            notify('图片已压缩载入，点击保存即可生效', 'info');
+            document.getElementById('sttm-edit-preview').value = await compressImageFile(file);
+            notify('图片已压缩载入，点保存生效', 'info');
         } catch (err) {
             notify(err.message, 'error');
         }
         e.target.value = '';
     });
+    document.getElementById('sttm-btn-copy-css').addEventListener('click', async () => {
+        const css = document.getElementById('sttm-edit-css').value;
+        if (!css) return notify('该主题没有 Custom CSS', 'info');
+        try {
+            await navigator.clipboard.writeText(css);
+            notify('已复制 Custom CSS', 'success');
+        } catch {
+            document.getElementById('sttm-edit-css').select();
+            document.execCommand('copy');
+            notify('已复制 Custom CSS', 'success');
+        }
+    });
+    document.getElementById('sttm-btn-dup-theme').addEventListener('click', async () => {
+        const src = cachedThemes.find(t => t.name === editingThemeName);
+        if (!src || Object.keys(src).length <= 1) return notify('无法读取完整主题数据', 'warning');
+        const newName = prompt('输入新副本的主题名称：', `${editingThemeName} - 副本`)?.trim();
+        if (!newName) return;
+        try {
+            await saveThemeToServer({ ...src, name: newName });
+            const oldMeta = getThemeMeta(editingThemeName);
+            updateThemeMeta(newName, { ...oldMeta });
+            closeEditSubmodal();
+            await refreshAll();
+            notify(`已另存为：${newName}`, 'success');
+        } catch (err) {
+            notify(err.message, 'error');
+        }
+    });
 
-    // GitHub 同步子弹窗事件
-    document.getElementById('sttm-btn-sync').addEventListener('click', openSyncSubmodal);
+    // 外观与位置微调事件
+    document.getElementById('sttm-appear-close').addEventListener('click', closeAppearanceSubmodal);
+    document.getElementById('sttm-custom-color').addEventListener('input', (e) => {
+        const s = getSettings();
+        s.ui.customAccent = e.target.value;
+        saveSettings();
+        applyUiAppearance();
+    });
+    document.getElementById('sttm-pos-select').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.position = e.target.value;
+        saveSettings();
+        applyUiAppearance();
+    });
+    document.getElementById('sttm-height-select').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.heightPct = Number(e.target.value) || 76;
+        saveSettings();
+        applyUiAppearance();
+    });
+    document.getElementById('sttm-offset-range').addEventListener('input', (e) => {
+        const val = Number(e.target.value) || 0;
+        document.getElementById('sttm-offset-val').textContent = `${val}px`;
+        const s = getSettings();
+        s.ui.extraTopPx = val;
+        saveSettings();
+        applyUiAppearance();
+    });
+
+    // GitHub 同步事件
     document.getElementById('sttm-sync-close').addEventListener('click', closeSyncSubmodal);
     document.getElementById('sttm-btn-gh-backup').addEventListener('click', backupToGitHub);
     document.getElementById('sttm-btn-gh-restore').addEventListener('click', restoreFromGitHub);
-
     document.getElementById('sttm-btn-local-backup').addEventListener('click', async () => {
         await fetchInstalledThemes();
         const payload = buildBackupPayload();
-        const dateStr = new Date().toISOString().slice(0, 10);
-        downloadJson(`st-theme-backup-${dateStr}.json`, payload);
-        setSyncStatus(`✅ 已导出本地备份包（含 ${payload.themeCount} 个主题与全部标签/备注）。`);
+        downloadJson(`st-theme-backup-${new Date().toISOString().slice(0, 10)}.json`, payload);
+        setSyncStatus(`✅ 已导出本地备份包（含 ${payload.themeCount} 个主题）。`);
     });
-
-    document.getElementById('sttm-btn-local-restore').addEventListener('click', () => {
-        document.getElementById('sttm-file-local-restore').click();
-    });
+    document.getElementById('sttm-btn-local-restore').addEventListener('click', () => document.getElementById('sttm-file-local-restore').click());
     document.getElementById('sttm-file-local-restore').addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         try {
-            const payload = JSON.parse(await file.text());
             const overwrite = document.getElementById('sttm-gh-overwrite')?.checked || false;
-            const { imported, skipped } = await applyBackupPayload(payload, overwrite);
-            setSyncStatus(`✅ 本地恢复完成！导入 ${imported} 个主题，跳过已存在 ${skipped} 个。`);
-            notify(`已从本地备份恢复 ${imported} 个主题`, 'success');
+            const { imported, skipped } = await applyBackupPayload(JSON.parse(await file.text()), overwrite);
+            setSyncStatus(`✅ 本地恢复完成！导入 ${imported} 个，跳过 ${skipped} 个。`);
+            notify(`已恢复 ${imported} 个主题`, 'success');
         } catch (err) {
             setSyncStatus(`❌ 本地恢复失败：${err.message}`);
         }
         e.target.value = '';
     });
+
+    // 监听手机浏览器视口变化（地址栏收起/展开、软键盘弹出）
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncOverlayViewport);
+        window.visualViewport.addEventListener('scroll', syncOverlayViewport);
+    }
+    window.addEventListener('resize', syncOverlayViewport);
 }
 
 async function refreshAll() {
     await fetchInstalledThemes();
-    renderFilterBar();
+    renderFilterBars();
     renderGrid();
 }
 
 async function openManager() {
     buildModalDom();
+    applyUiAppearance();
     document.getElementById('sttm-overlay').classList.remove('sttm-hidden');
+    syncOverlayViewport();
     await refreshAll();
 }
 
@@ -983,10 +1425,11 @@ function closeManager() {
     document.getElementById('sttm-overlay')?.classList.add('sttm-hidden');
     closeEditSubmodal();
     closeSyncSubmodal();
+    closeCategorySubmodal();
+    closeAppearanceSubmodal();
 }
 
 function mountEntryPoints() {
-    // 1. 挂载到扩展设置面板 (#extensions_settings2)
     const settingsContainer = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
     if (settingsContainer && !document.getElementById('sttm-settings-block')) {
         const block = document.createElement('div');
@@ -999,7 +1442,7 @@ function mountEntryPoints() {
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 10px;">
-                    卡片化管理本地美化 JSON，支持配色预览、标签收藏、备注、批量导入与 GitHub 私有库备份。
+                    卡片/列表管理本地美化 JSON，支持分类文件夹、标签、配色预览、自定义插件主题色与 GitHub 私有库备份。
                 </p>
                 <div class="sttm-row">
                     <button type="button" id="sttm-open-from-settings" class="menu_button">打开美化管理器</button>
@@ -1010,7 +1453,6 @@ function mountEntryPoints() {
         block.querySelector('#sttm-open-from-settings')?.addEventListener('click', openManager);
     }
 
-    // 2. 挂载到聊天输入框旁的扩展快捷菜单 (#extensionsMenu)
     const extMenu = document.getElementById('extensionsMenu');
     if (extMenu && !document.getElementById('sttm-menu-entry')) {
         const item = document.createElement('div');
@@ -1021,14 +1463,13 @@ function mountEntryPoints() {
         extMenu.appendChild(item);
     }
 
-    // 3. 在酒馆原生主题下拉框 (#themes) 下方挂载快捷按钮
     const themesSelect = document.getElementById('themes');
     if (themesSelect && themesSelect.parentElement && !document.getElementById('sttm-inline-open-btn')) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'sttm-inline-open-btn';
         btn.className = 'menu_button sttm-inline-trigger';
-        btn.textContent = '🎨 打开美化管理器（分类 / 预览 / 备份）';
+        btn.textContent = '🎨 打开美化管理器（分类 / 主题色 / 备份）';
         btn.addEventListener('click', openManager);
         themesSelect.parentElement.appendChild(btn);
     }
@@ -1037,6 +1478,7 @@ function mountEntryPoints() {
 function initExtension() {
     mountEntryPoints();
     buildModalDom();
+    applyUiAppearance();
 
     const ctx = getContextSafe();
     const { eventSource, event_types } = ctx;
