@@ -1,10 +1,10 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.9.0
- * 原生 HTML5 <dialog>.showModal() 顶层全屏渲染
- * 新增：扩展更新后自动刷新酒馆页面（带开关防误触）+ 一键刷新酒馆按钮
+/* SillyTavern 自用美化管理器 (Theme Manager) v2.1.0
+ * 优化：700+ 主题分批极速渲染 + 收藏/多选原地局部更新不卡顿不跳滚 + 按钮触控手感与搜索一键清空 + 回到顶部 + 避免重复触发 change
  */
 
 const MODULE_NAME = 'st_theme_manager';
-const VERSION_LABEL = 'v1.9';
+const VERSION_LABEL = 'v2.1';
+const PAGE_SIZE = 36;
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
@@ -176,11 +176,15 @@ const DEFAULT_SETTINGS = Object.freeze({
         extraTopPx: 0,
         viewMode: 'grid',
         autoReloadAfterUpdate: true,
+        closeAfterApply: true,
     },
 });
 
 let dialogEl = null;
 let cachedThemes = [];
+let currentFilteredList = [];
+let renderedCount = 0;
+let activeTab = 'themes'; // 'themes' | 'settings'
 let activeCategory = 'all';
 let activeTag = '';
 let searchQuery = '';
@@ -190,6 +194,7 @@ let previousThemeName = '';
 let batchMode = false;
 let searchTimer = null;
 let reloadScheduled = false;
+let powerUserModulePromise = null;
 const selectedThemes = new Set();
 
 function $(id) {
@@ -197,8 +202,7 @@ function $(id) {
 }
 
 /**
- * 统一控制显示/隐藏，三重保险（class + hidden 属性 + inline !important），
- * 彻底杜绝被酒馆主题或 CSS 优先级覆盖导致“关不掉/一直显示”的问题。
+ * 统一控制显示/隐藏，三重保险（class + hidden 属性 + inline !important）
  */
 function setHidden(el, shouldHide) {
     if (!el) return;
@@ -215,6 +219,24 @@ function setHidden(el, shouldHide) {
 
 function getContextSafe() {
     return window.SillyTavern?.getContext?.() || {};
+}
+
+async function getPowerUserModule() {
+    if (!powerUserModulePromise) {
+        powerUserModulePromise = (async () => {
+            const candidates = ['/scripts/power-user.js', '../../../power-user.js', '../../power-user.js'];
+            for (const path of candidates) {
+                try {
+                    const mod = await import(path);
+                    if (mod) return mod;
+                } catch {
+                    // 尝试下一个路径
+                }
+            }
+            return null;
+        })();
+    }
+    return powerUserModulePromise;
 }
 
 function getSettings() {
@@ -235,9 +257,8 @@ function getSettings() {
             s.ui.themeKey = LEGACY_THEME_MAP[s.ui.themeKey];
         }
         if (!THEME_PRESETS[s.ui.themeKey]) s.ui.themeKey = 'mono_light';
-        if (typeof s.ui.autoReloadAfterUpdate !== 'boolean') {
-            s.ui.autoReloadAfterUpdate = true;
-        }
+        if (typeof s.ui.autoReloadAfterUpdate !== 'boolean') s.ui.autoReloadAfterUpdate = true;
+        if (typeof s.ui.closeAfterApply !== 'boolean') s.ui.closeAfterApply = true;
     }
     return s;
 }
@@ -320,7 +341,6 @@ function installExtensionUpdateAutoReload() {
             if (res.ok && reqUrl.includes('/api/extensions/update') && getSettings().ui.autoReloadAfterUpdate) {
                 const cloned = res.clone();
                 const data = await cloned.json().catch(() => null);
-                // 若接口明确返回“已是最新 (isUpToDate: true)”则不无谓刷新
                 if (!data || data.isUpToDate !== true) {
                     scheduleAutoReload();
                 }
@@ -332,12 +352,29 @@ function installExtensionUpdateAutoReload() {
     };
 }
 
-function syncAutoReloadCheckboxes() {
-    const enabled = Boolean(getSettings().ui.autoReloadAfterUpdate);
-    const modalChk = $('sttm-auto-reload-chk');
-    if (modalChk) modalChk.checked = enabled;
-    const settingsChk = $('sttm-settings-auto-reload');
-    if (settingsChk) settingsChk.checked = enabled;
+function syncSettingsControls() {
+    const { ui } = getSettings();
+    const autoReloadChk = $('sttm-auto-reload-chk');
+    if (autoReloadChk) autoReloadChk.checked = Boolean(ui.autoReloadAfterUpdate);
+    const settingsAutoReload = $('sttm-settings-auto-reload');
+    if (settingsAutoReload) settingsAutoReload.checked = Boolean(ui.autoReloadAfterUpdate);
+
+    const closeAfterApplyChk = $('sttm-close-after-apply-chk');
+    if (closeAfterApplyChk) closeAfterApplyChk.checked = Boolean(ui.closeAfterApply);
+
+    const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
+    const colorInput = $('sttm-custom-color');
+    if (colorInput) colorInput.value = ui.customAccent || activePreset.accent;
+
+    const offsetRange = $('sttm-offset-range');
+    if (offsetRange) offsetRange.value = String(ui.extraTopPx || 0);
+    const offsetVal = $('sttm-offset-val');
+    if (offsetVal) offsetVal.textContent = `${ui.extraTopPx || 0}px`;
+
+    const gridBtn = $('sttm-view-grid-btn');
+    const listBtn = $('sttm-view-list-btn');
+    if (gridBtn) gridBtn.classList.toggle('sttm-btn-active', ui.viewMode !== 'list');
+    if (listBtn) listBtn.classList.toggle('sttm-btn-active', ui.viewMode === 'list');
 }
 
 /* ---------- 淡色主题应用 ---------- */
@@ -367,16 +404,35 @@ function applyUiAppearance() {
 
     const grid = $('sttm-grid');
     if (grid) grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
-    const viewBtn = $('sttm-btn-view');
-    if (viewBtn) viewBtn.textContent = ui.viewMode === 'list' ? '卡片视图' : '列表视图';
+    syncSettingsControls();
 }
 
-/* ---------- 酒馆主题读写 ---------- */
+/* ---------- 分区切换：美化区 / 一些设置 ---------- */
+
+function switchTab(tabName) {
+    activeTab = tabName === 'settings' ? 'settings' : 'themes';
+    const isThemes = activeTab === 'themes';
+
+    setHidden($('sttm-pane-themes'), !isThemes);
+    setHidden($('sttm-pane-settings'), isThemes);
+
+    $('sttm-tab-themes')?.classList.toggle('active', isThemes);
+    $('sttm-tab-settings')?.classList.toggle('active', !isThemes);
+
+    if (!isThemes) {
+        renderPaletteGrid();
+        syncSettingsControls();
+    }
+}
+
+/* ---------- 酒馆主题读写与可靠应用 ---------- */
 
 function getActiveThemeName() {
+    const ctxTheme = getContextSafe().powerUserSettings?.theme;
+    if (ctxTheme) return ctxTheme;
     const selectEl = document.getElementById('themes');
     if (selectEl && selectEl.value) return selectEl.value;
-    return getContextSafe().powerUserSettings?.theme || '';
+    return '';
 }
 
 async function fetchInstalledThemes() {
@@ -413,42 +469,119 @@ async function fetchInstalledThemes() {
 
 function ensureThemeOptionInSelect(themeName) {
     const selectEl = document.getElementById('themes');
-    if (!selectEl) return;
-    if (!Array.from(selectEl.options).some(opt => opt.value === themeName)) {
-        const opt = document.createElement('option');
-        opt.value = themeName;
-        opt.textContent = themeName;
-        selectEl.appendChild(opt);
+    if (!selectEl) return null;
+    let found = Array.from(selectEl.options).find(
+        opt => opt.value === themeName || opt.textContent?.trim() === themeName
+    );
+    if (!found) {
+        found = document.createElement('option');
+        found.value = themeName;
+        found.textContent = themeName;
+        selectEl.appendChild(found);
     }
+    return found;
 }
 
 function removeThemeOptionFromSelect(themeName) {
     const selectEl = document.getElementById('themes');
     if (!selectEl) return;
     for (const opt of Array.from(selectEl.options)) {
-        if (opt.value === themeName) opt.remove();
+        if (opt.value === themeName || opt.textContent?.trim() === themeName) opt.remove();
     }
 }
 
-function applyThemeByName(themeName, isUndo = false) {
-    const selectEl = document.getElementById('themes');
-    if (!selectEl) return notify('未找到酒馆主题选择器 (#themes)', 'error');
+async function syncThemeToPowerUserCache(themeObj) {
+    if (!themeObj || !themeObj.name) return;
+    const pu = await getPowerUserModule();
+    if (pu && Array.isArray(pu.themes)) {
+        const idx = pu.themes.findIndex(t => t && t.name === themeObj.name);
+        if (idx >= 0) pu.themes[idx] = themeObj;
+        else pu.themes.push(themeObj);
+    }
+}
 
+async function removeThemeFromPowerUserCache(themeName) {
+    const pu = await getPowerUserModule();
+    if (pu && Array.isArray(pu.themes)) {
+        const idx = pu.themes.findIndex(t => t && t.name === themeName);
+        if (idx >= 0) pu.themes.splice(idx, 1);
+    }
+}
+
+/**
+ * 可靠应用主题（避免重复触发 change 事件导致卡顿或弹出两次确认框）：
+ * 1) 同步主题到 power-user.js 内存列表
+ * 2) 若含 @import 或开启了“应用后自动关闭”，先关闭顶层 <dialog>
+ * 3) 优先直连 power-user.js 的 applyTheme；若未导出则单次派发原生 change 事件；仍未生效再走 /theme 命令兜底
+ */
+async function applyThemeByName(themeName, isUndo = false) {
+    if (!themeName) return;
     const current = getActiveThemeName();
     if (!isUndo && current && current !== themeName) {
         previousThemeName = current;
         updateUndoButton();
     }
 
-    ensureThemeOptionInSelect(themeName);
-    selectEl.value = themeName;
-    if (window.jQuery) {
-        window.jQuery(selectEl).val(themeName).trigger('change');
-    } else {
-        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+    const themeObj = cachedThemes.find(t => t.name === themeName);
+    const hasCssImport = typeof themeObj?.custom_css === 'string' && /@import/i.test(themeObj.custom_css);
+    const shouldClose = Boolean(getSettings().ui.closeAfterApply) || hasCssImport;
+
+    if (shouldClose && dialogEl?.open) {
+        closeManager();
     }
-    notify(`已切换到主题：${themeName}`, 'success');
-    setTimeout(renderGrid, 120);
+
+    let appliedDirectly = false;
+
+    try {
+        const pu = await getPowerUserModule();
+        if (pu) {
+            if (themeObj) await syncThemeToPowerUserCache(themeObj);
+            if (typeof pu.applyTheme === 'function') {
+                await pu.applyTheme(themeName);
+                if (pu.power_user && typeof pu.power_user === 'object') {
+                    pu.power_user.theme = themeName;
+                }
+                appliedDirectly = true;
+            }
+        }
+    } catch (err) {
+        console.warn('[ThemeManager] 直接调用 power-user.applyTheme 失败，使用事件回退：', err);
+    }
+
+    // 同步原生 #themes 下拉框；未直连成功时仅派发一次原生 change（同时兼容原生监听与 jQuery .on('change')）
+    const selectEl = document.getElementById('themes');
+    if (selectEl) {
+        const opt = ensureThemeOptionInSelect(themeName);
+        const targetVal = opt ? opt.value : themeName;
+        if (opt) opt.selected = true;
+        selectEl.value = targetVal;
+
+        if (!appliedDirectly) {
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    // 若仍未切换成功，尝试酒馆内置 /theme 斜杠命令兜底
+    const ctx = getContextSafe();
+    if (!appliedDirectly && getActiveThemeName() !== themeName && typeof ctx.executeSlashCommandsWithOptions === 'function') {
+        try {
+            await ctx.executeSlashCommandsWithOptions(`/theme ${themeName}`, { handleParserErrors: false });
+        } catch (err) {
+            console.warn('[ThemeManager] /theme 命令兜底失败：', err);
+        }
+    }
+
+    saveSettings();
+
+    setTimeout(() => {
+        const verified = getActiveThemeName();
+        if (verified === themeName || appliedDirectly) {
+            notify(`已切换到主题：${themeName}`, 'success');
+        } else {
+            notify(`未能自动切换到「${themeName}」，请刷新酒馆后重试`, 'warning');
+        }
+        if (dialogEl?.open) renderGrid(false);
+    }, 180);
 }
 
 function updateUndoButton() {
@@ -469,6 +602,7 @@ async function saveThemeToServer(themeObj) {
     });
     if (!res.ok) throw new Error(`保存失败 (${res.status}): ${await res.text()}`);
     ensureThemeOptionInSelect(themeObj.name);
+    await syncThemeToPowerUserCache(themeObj);
 }
 
 async function deleteThemeOnServer(themeName) {
@@ -479,6 +613,7 @@ async function deleteThemeOnServer(themeName) {
     });
     if (!res.ok) throw new Error(`删除失败 (${res.status}): ${await res.text()}`);
     removeThemeOptionFromSelect(themeName);
+    await removeThemeFromPowerUserCache(themeName);
 }
 
 function getThemeMeta(themeName) {
@@ -510,7 +645,7 @@ function getAllTags() {
     return Array.from(tagSet);
 }
 
-/* ---------- 渲染分类、标签与网格 ---------- */
+/* ---------- 渲染分类、标签与分批网格 ---------- */
 
 function renderFilterBars() {
     const settings = getSettings();
@@ -613,6 +748,51 @@ function renderAutoPreviewHtml(theme) {
     `;
 }
 
+function buildCardHtml(theme, activeName) {
+    const meta = getThemeMeta(theme.name);
+    const isActive = theme.name === activeName;
+    const isSelected = selectedThemes.has(theme.name);
+    const previewHtml = meta.preview
+        ? `<img class="sttm-preview-img" src="${escapeHtml(meta.preview)}" alt="${escapeHtml(theme.name)}" loading="lazy" />`
+        : renderAutoPreviewHtml(theme);
+
+    const tagsHtml = meta.tags.map(t => `<span class="sttm-tag-pill">#${escapeHtml(t)}</span>`).join('');
+
+    return `
+        <div class="sttm-card ${isActive ? 'sttm-active' : ''} ${batchMode && isSelected ? 'sttm-selected' : ''}" data-theme="${escapeHtml(theme.name)}">
+            <div class="sttm-preview" data-action="preview" title="${batchMode ? '点击勾选' : '主题预览'}">
+                ${previewHtml}
+                ${batchMode
+                    ? `<div class="sttm-batch-check ${isSelected ? 'checked' : ''}">${isSelected ? '✓' : ''}</div>`
+                    : (isActive ? '<span class="sttm-badge-active">使用中</span>' : '')}
+                <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
+                    ${meta.favorite ? '★' : '☆'}
+                </button>
+            </div>
+            <div class="sttm-card-content">
+                <div class="sttm-card-name-row">
+                    <div class="sttm-card-name" title="${escapeHtml(theme.name)}">${escapeHtml(theme.name)}</div>
+                    ${meta.category ? `<span class="sttm-cat-badge">${escapeHtml(meta.category)}</span>` : ''}
+                </div>
+                ${tagsHtml ? `<div class="sttm-card-tags">${tagsHtml}</div>` : ''}
+                <div class="sttm-card-note" title="${escapeHtml(meta.note)}">${escapeHtml(meta.note || '暂无备注')}</div>
+                <div class="sttm-card-actions">
+                    <div class="sttm-card-actions-row">
+                        <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-primary" data-action="apply">
+                            ${isActive ? '当前' : '应用'}
+                        </button>
+                        <button type="button" class="sttm-btn sttm-btn-sm" data-action="edit">编辑</button>
+                    </div>
+                    <div class="sttm-card-actions-row">
+                        <button type="button" class="sttm-btn sttm-btn-sm" data-action="export">导出</button>
+                        <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-danger" data-action="delete">删除</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 function updateBatchBar() {
     const bar = $('sttm-batch-bar');
     const btn = $('sttm-btn-batch');
@@ -622,66 +802,70 @@ function updateBatchBar() {
     if (info) info.textContent = `已选 ${selectedThemes.size} 个`;
 }
 
-function renderGrid() {
+function updateLoadMoreFooter() {
+    const footer = $('sttm-load-more');
+    if (!footer) return;
+    const remaining = currentFilteredList.length - renderedCount;
+    if (remaining > 0) {
+        setHidden(footer, false);
+        footer.textContent = `下拉自动加载更多（还有 ${remaining} 个）`;
+    } else {
+        setHidden(footer, true);
+    }
+}
+
+function appendNextBatch() {
+    const grid = $('sttm-grid');
+    if (!grid || renderedCount >= currentFilteredList.length) {
+        updateLoadMoreFooter();
+        return;
+    }
+    const activeName = getActiveThemeName();
+    const slice = currentFilteredList.slice(renderedCount, renderedCount + PAGE_SIZE);
+    grid.insertAdjacentHTML('beforeend', slice.map(t => buildCardHtml(t, activeName)).join(''));
+    renderedCount += slice.length;
+    updateLoadMoreFooter();
+}
+
+function renderGrid(resetScroll = true) {
     const grid = $('sttm-grid');
     const countBadge = $('sttm-count-badge');
+    const bodyEl = $('sttm-body');
     if (!grid) return;
 
     const activeName = getActiveThemeName();
-    const list = getFilteredThemes();
+    currentFilteredList = getFilteredThemes();
+    renderedCount = 0;
 
-    if (countBadge) countBadge.textContent = `${list.length}/${cachedThemes.length}`;
+    if (countBadge) countBadge.textContent = `${currentFilteredList.length}/${cachedThemes.length}`;
     updateBatchBar();
 
-    if (list.length === 0) {
+    if (currentFilteredList.length === 0) {
         grid.innerHTML = `<div class="sttm-empty">没有找到匹配的美化主题</div>`;
+        updateLoadMoreFooter();
         return;
     }
 
-    grid.innerHTML = list.map(theme => {
-        const meta = getThemeMeta(theme.name);
-        const isActive = theme.name === activeName;
-        const isSelected = selectedThemes.has(theme.name);
-        const previewHtml = meta.preview
-            ? `<img class="sttm-preview-img" src="${escapeHtml(meta.preview)}" alt="${escapeHtml(theme.name)}" loading="lazy" />`
-            : renderAutoPreviewHtml(theme);
+    const firstSlice = currentFilteredList.slice(0, PAGE_SIZE);
+    grid.innerHTML = firstSlice.map(t => buildCardHtml(t, activeName)).join('');
+    renderedCount = firstSlice.length;
+    updateLoadMoreFooter();
 
-        const tagsHtml = meta.tags.map(t => `<span class="sttm-tag-pill">#${escapeHtml(t)}</span>`).join('');
+    if (resetScroll && bodyEl) {
+        bodyEl.scrollTop = 0;
+        setHidden($('sttm-btn-top'), true);
+    }
+}
 
-        return `
-            <div class="sttm-card ${isActive ? 'sttm-active' : ''} ${batchMode && isSelected ? 'sttm-selected' : ''}" data-theme="${escapeHtml(theme.name)}">
-                <div class="sttm-preview" data-action="preview" title="${batchMode ? '点击勾选' : '点击应用'}">
-                    ${previewHtml}
-                    ${batchMode
-                        ? `<div class="sttm-batch-check ${isSelected ? 'checked' : ''}">${isSelected ? '✓' : ''}</div>`
-                        : (isActive ? '<span class="sttm-badge-active">使用中</span>' : '')}
-                    <button type="button" class="sttm-fav-btn ${meta.favorite ? 'is-fav' : ''}" data-action="fav" title="收藏">
-                        ${meta.favorite ? '★' : '☆'}
-                    </button>
-                </div>
-                <div class="sttm-card-content">
-                    <div class="sttm-card-name-row">
-                        <div class="sttm-card-name" title="${escapeHtml(theme.name)}">${escapeHtml(theme.name)}</div>
-                        ${meta.category ? `<span class="sttm-cat-badge">${escapeHtml(meta.category)}</span>` : ''}
-                    </div>
-                    ${tagsHtml ? `<div class="sttm-card-tags">${tagsHtml}</div>` : ''}
-                    <div class="sttm-card-note" title="${escapeHtml(meta.note)}">${escapeHtml(meta.note || '暂无备注')}</div>
-                    <div class="sttm-card-actions">
-                        <div class="sttm-card-actions-row">
-                            <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-primary" data-action="apply">
-                                ${isActive ? '当前' : '应用'}
-                            </button>
-                            <button type="button" class="sttm-btn sttm-btn-sm" data-action="edit">编辑</button>
-                        </div>
-                        <div class="sttm-card-actions-row">
-                            <button type="button" class="sttm-btn sttm-btn-sm" data-action="export">导出</button>
-                            <button type="button" class="sttm-btn sttm-btn-sm sttm-btn-danger" data-action="delete">删除</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-    }).join('');
+function updateCardSelectionInPlace(card, themeName) {
+    const isSelected = selectedThemes.has(themeName);
+    card.classList.toggle('sttm-selected', batchMode && isSelected);
+    const check = card.querySelector('.sttm-batch-check');
+    if (check) {
+        check.classList.toggle('checked', isSelected);
+        check.textContent = isSelected ? '✓' : '';
+    }
+    updateBatchBar();
 }
 
 async function handleGridClick(e) {
@@ -697,20 +881,38 @@ async function handleGridClick(e) {
     const toggleSelect = () => {
         if (selectedThemes.has(themeName)) selectedThemes.delete(themeName);
         else selectedThemes.add(themeName);
-        renderGrid();
+        updateCardSelectionInPlace(card, themeName);
     };
 
     if (action === 'fav') {
         e.stopPropagation();
         const meta = getThemeMeta(themeName);
-        updateThemeMeta(themeName, { favorite: !meta.favorite });
-        renderGrid();
+        const nextFav = !meta.favorite;
+        updateThemeMeta(themeName, { favorite: nextFav });
+
+        // 原地更新星标，不整页重绘、不丢失滚动位置
+        if (activeCategory === 'fav' && !nextFav) {
+            card.remove();
+            currentFilteredList = currentFilteredList.filter(t => t.name !== themeName);
+            renderedCount = Math.max(0, renderedCount - 1);
+            const countBadge = $('sttm-count-badge');
+            if (countBadge) countBadge.textContent = `${currentFilteredList.length}/${cachedThemes.length}`;
+            if (currentFilteredList.length === 0) renderGrid(false);
+        } else {
+            actionEl.classList.toggle('is-fav', nextFav);
+            actionEl.textContent = nextFav ? '★' : '☆';
+        }
         return;
     }
 
-    if (action === 'preview' || action === 'apply') {
+    if (action === 'preview') {
         if (batchMode) toggleSelect();
-        else applyThemeByName(themeName);
+        return;
+    }
+
+    if (action === 'apply') {
+        if (batchMode) toggleSelect();
+        else await applyThemeByName(themeName);
         return;
     }
 
@@ -737,7 +939,7 @@ async function handleGridClick(e) {
             delete settings.meta[themeName];
             selectedThemes.delete(themeName);
             saveSettings();
-            await refreshAll();
+            await refreshAll(false);
             notify(`已删除主题：${themeName}`, 'success');
         } catch (err) {
             notify(err.message, 'error');
@@ -764,7 +966,6 @@ function closeAllSubmodals() {
     setHidden($('sttm-import-backdrop'), true);
     setHidden($('sttm-cat-backdrop'), true);
     setHidden($('sttm-edit-backdrop'), true);
-    setHidden($('sttm-appear-backdrop'), true);
 }
 
 /* ---------- 导入选择弹窗 ---------- */
@@ -831,7 +1032,7 @@ function handleCategoryListClick(e) {
         saveSettings();
         renderCategoryManageList();
         renderFilterBars();
-        renderGrid();
+        renderGrid(false);
     } else if (btn.dataset.catAct === 'del') {
         if (!confirm(`删除分类「${catName}」？（主题不会被删除，只会变为未分类）`)) return;
         settings.categories = settings.categories.filter(c => c !== catName);
@@ -842,7 +1043,7 @@ function handleCategoryListClick(e) {
         saveSettings();
         renderCategoryManageList();
         renderFilterBars();
-        renderGrid();
+        renderGrid(false);
     }
 }
 
@@ -898,7 +1099,7 @@ function compressImageFile(file, maxWidth = 480, quality = 0.78) {
     });
 }
 
-/* ---------- 配色与设置 ---------- */
+/* ---------- 配色色板渲染 ---------- */
 
 function renderPaletteGrid() {
     const { ui } = getSettings();
@@ -910,24 +1111,6 @@ function renderPaletteGrid() {
             <span>${p.label}</span>
         </button>
     `).join('');
-}
-
-function openAppearanceSubmodal() {
-    closeAllSubmodals();
-    const { ui } = getSettings();
-    renderPaletteGrid();
-
-    const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.mono_light;
-    $('sttm-custom-color').value = ui.customAccent || activePreset.accent;
-    $('sttm-offset-range').value = String(ui.extraTopPx || 0);
-    $('sttm-offset-val').textContent = `${ui.extraTopPx || 0}px`;
-    syncAutoReloadCheckboxes();
-
-    setHidden($('sttm-appear-backdrop'), false);
-}
-
-function closeAppearanceSubmodal() {
-    setHidden($('sttm-appear-backdrop'), true);
 }
 
 /* ---------- 单个 / 批量导入 ---------- */
@@ -952,12 +1135,12 @@ async function handleImportFiles(fileList) {
             errors.push(`${file.name}: ${err.message}`);
         }
     }
-    await refreshAll();
+    await refreshAll(true);
     if (successCount > 0) notify(`成功导入 ${successCount} 个美化主题`, 'success');
     if (errors.length > 0) notify(`部分导入失败：${errors.join('；')}`, 'warning');
 }
 
-/* ---------- 构建原生全屏 <dialog> ---------- */
+/* ---------- 构建原生全屏 <dialog>（美化区 + 一些设置） ---------- */
 
 function buildModalDom() {
     if (dialogEl && document.body.contains(dialogEl)) return;
@@ -978,43 +1161,111 @@ function buildModalDom() {
             <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
         </div>
 
-        <div class="sttm-action-strip">
-            <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm sttm-hidden" hidden>撤回上个主题</button>
-            <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
-            <input type="file" id="sttm-file-import-single" class="sttm-hidden" hidden accept=".json,application/json" />
-            <input type="file" id="sttm-file-import-multi" class="sttm-hidden" hidden accept=".json,application/json" multiple />
-            <button type="button" id="sttm-btn-appear" class="sttm-btn sttm-btn-sm">配色与设置</button>
-            <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
-            <button type="button" id="sttm-btn-view" class="sttm-btn sttm-btn-sm">列表视图</button>
-            <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新</button>
-        </div>
-
-        <div class="sttm-toolbar">
-            <div class="sttm-search-row">
-                <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
-                <select id="sttm-sort" class="sttm-select" title="排序">
-                    <option value="fav_first">收藏优先</option>
-                    <option value="name_asc">名称 A → Z</option>
-                    <option value="name_desc">名称 Z → A</option>
-                </select>
-            </div>
-            <div id="sttm-cat-bar" class="sttm-filter-row"></div>
-            <div id="sttm-tag-bar" class="sttm-filter-row sttm-hidden" hidden></div>
-        </div>
-
-        <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden" hidden>
-            <span id="sttm-batch-info">已选 0 个</span>
-            <div class="sttm-row">
-                <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
-                <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
-                <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
-                <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
-                <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
+        <!-- 顶部分区导航：1. 美化区  2. 一些设置 -->
+        <div class="sttm-nav-bar">
+            <div class="sttm-nav-segmented">
+                <button type="button" id="sttm-tab-themes" class="sttm-nav-tab active">美化区</button>
+                <button type="button" id="sttm-tab-settings" class="sttm-nav-tab">一些设置</button>
             </div>
         </div>
 
-        <div class="sttm-body">
-            <div id="sttm-grid" class="sttm-grid"></div>
+        <!-- 分区一：美化区 -->
+        <div id="sttm-pane-themes" class="sttm-pane">
+            <div class="sttm-action-strip">
+                <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON</button>
+                <input type="file" id="sttm-file-import-single" class="sttm-hidden" hidden accept=".json,application/json" />
+                <input type="file" id="sttm-file-import-multi" class="sttm-hidden" hidden accept=".json,application/json" multiple />
+                <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
+                <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm sttm-hidden" hidden>撤回上个主题</button>
+                <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新列表</button>
+            </div>
+
+            <div class="sttm-toolbar">
+                <div class="sttm-search-row">
+                    <div class="sttm-search-wrap">
+                        <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、分类、标签或备注..." />
+                        <button type="button" id="sttm-search-clear" class="sttm-search-clear sttm-hidden" hidden title="清空搜索">✕</button>
+                    </div>
+                    <select id="sttm-sort" class="sttm-select" title="排序">
+                        <option value="fav_first">收藏优先</option>
+                        <option value="name_asc">名称 A → Z</option>
+                        <option value="name_desc">名称 Z → A</option>
+                    </select>
+                </div>
+                <div id="sttm-cat-bar" class="sttm-filter-row"></div>
+                <div id="sttm-tag-bar" class="sttm-filter-row sttm-hidden" hidden></div>
+            </div>
+
+            <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden" hidden>
+                <span id="sttm-batch-info">已选 0 个</span>
+                <div class="sttm-row">
+                    <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
+                    <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
+                    <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
+                    <button type="button" id="sttm-batch-export" class="sttm-btn sttm-btn-sm">导出</button>
+                    <button type="button" id="sttm-batch-del" class="sttm-btn sttm-btn-sm sttm-btn-danger">删除</button>
+                </div>
+            </div>
+
+            <div id="sttm-body" class="sttm-body">
+                <div id="sttm-grid" class="sttm-grid"></div>
+                <button type="button" id="sttm-load-more" class="sttm-load-more sttm-hidden" hidden>加载更多</button>
+            </div>
+
+            <button type="button" id="sttm-btn-top" class="sttm-btn sttm-fab-top sttm-hidden" hidden title="回到顶部">↑</button>
+        </div>
+
+        <!-- 分区二：一些设置 -->
+        <div id="sttm-pane-settings" class="sttm-pane sttm-settings-pane sttm-hidden" hidden>
+            <div class="sttm-settings-inner">
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">界面配色</div>
+                    <div class="sttm-help">自然低饱和淡色与食物系配色，柔和不刺眼。</div>
+                    <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
+                    <div class="sttm-row" style="margin-top:4px;">
+                        <input type="color" id="sttm-custom-color" style="width:34px; height:34px; border:none; border-radius:50%; background:none; cursor:pointer;" />
+                        <span class="sttm-help">点色块自定义强调色</span>
+                    </div>
+                </div>
+
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">显示与布局</div>
+                    <div class="sttm-field">
+                        <label>美化展示方式</label>
+                        <div class="sttm-row">
+                            <button type="button" id="sttm-view-grid-btn" class="sttm-btn sttm-btn-sm">双列卡片</button>
+                            <button type="button" id="sttm-view-list-btn" class="sttm-btn sttm-btn-sm">紧凑列表</button>
+                        </div>
+                    </div>
+                    <div class="sttm-field">
+                        <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
+                        <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
+                        <div class="sttm-help">如遇挖孔屏状态栏贴顶，向右微调即可下移标题栏。</div>
+                    </div>
+                </div>
+
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">使用习惯与自动刷新</div>
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-close-after-apply-chk" />
+                        <span>应用主题后自动关闭面板</span>
+                    </label>
+                    <div class="sttm-help">点“应用”后立刻返回酒馆看效果，且可正常看到含 @import 主题的确认提示。</div>
+                    <label class="sttm-check-row" style="margin-top:6px;">
+                        <input type="checkbox" id="sttm-auto-reload-chk" />
+                        <span>更新扩展后自动刷新酒馆页面</span>
+                    </label>
+                    <div class="sttm-help">在扩展管理里点击更新完成后，1 秒自动刷新生效，无需退出重进。</div>
+                </div>
+
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">分类与页面操作</div>
+                    <div class="sttm-row">
+                        <button type="button" id="sttm-settings-manage-cats" class="sttm-btn">管理自定义分类</button>
+                        <button type="button" id="sttm-btn-reload-now" class="sttm-btn">立即刷新酒馆页面</button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- 导入方式选择 -->
@@ -1087,51 +1338,19 @@ function buildModalDom() {
                 </div>
             </div>
         </div>
-
-        <!-- 配色与设置 -->
-        <div id="sttm-appear-backdrop" class="sttm-submodal-backdrop sttm-hidden" hidden>
-            <div class="sttm-submodal">
-                <h3>配色与设置</h3>
-                <div class="sttm-field">
-                    <label>自然淡色 / 食物系配色</label>
-                    <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
-                </div>
-                <div class="sttm-field">
-                    <label>自定义强调色（可选）</label>
-                    <div class="sttm-row">
-                        <input type="color" id="sttm-custom-color" style="width:36px; height:36px; border:none; border-radius:50%; background:none; cursor:pointer;" />
-                        <span class="sttm-help">点色块微调按钮主色</span>
-                    </div>
-                </div>
-                <div class="sttm-field">
-                    <label>顶部安全留白微调：<strong id="sttm-offset-val">0px</strong></label>
-                    <input type="range" id="sttm-offset-range" min="0" max="80" step="4" value="0" />
-                    <div class="sttm-help">如遇挖孔屏状态栏贴顶，向右微调即可下移标题栏。</div>
-                </div>
-                <div class="sttm-field sttm-setting-box">
-                    <label class="sttm-check-row">
-                        <input type="checkbox" id="sttm-auto-reload-chk" />
-                        <span>更新扩展后自动刷新酒馆页面</span>
-                    </label>
-                    <div class="sttm-help">在酒馆扩展管理里点击更新完成后，自动刷新生效，不用退出重进。</div>
-                    <div class="sttm-row">
-                        <button type="button" id="sttm-btn-reload-now" class="sttm-btn sttm-btn-sm">立即刷新酒馆页面</button>
-                    </div>
-                </div>
-                <div class="sttm-row" style="justify-content:flex-end;">
-                    <button type="button" id="sttm-appear-close" class="sttm-btn sttm-btn-primary">完成</button>
-                </div>
-            </div>
-        </div>
     `;
 
     document.body.appendChild(dialogEl);
 
     // 初始强制隐藏所有默认不可见元素
     closeAllSubmodals();
+    setHidden($('sttm-pane-settings'), true);
     setHidden($('sttm-batch-bar'), true);
     setHidden($('sttm-btn-undo'), true);
     setHidden($('sttm-tag-bar'), true);
+    setHidden($('sttm-search-clear'), true);
+    setHidden($('sttm-load-more'), true);
+    setHidden($('sttm-btn-top'), true);
     setHidden($('sttm-file-import-single'), true);
     setHidden($('sttm-file-import-multi'), true);
     setHidden($('sttm-file-img'), true);
@@ -1153,6 +1372,23 @@ function buildModalDom() {
         presetContainer.appendChild(chip);
     });
 
+    // 分区切换
+    $('sttm-tab-themes').addEventListener('click', () => switchTab('themes'));
+    $('sttm-tab-settings').addEventListener('click', () => switchTab('settings'));
+
+    // 触底自动分批加载 + 回到顶部按钮显示控制
+    $('sttm-body').addEventListener('scroll', (e) => {
+        const el = e.currentTarget;
+        setHidden($('sttm-btn-top'), el.scrollTop < 360);
+        if (renderedCount < currentFilteredList.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 280) {
+            appendNextBatch();
+        }
+    }, { passive: true });
+    $('sttm-load-more').addEventListener('click', appendNextBatch);
+    $('sttm-btn-top').addEventListener('click', () => {
+        $('sttm-body')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
     // 网格、分类栏、标签栏、分类列表、色板均使用事件委托
     $('sttm-grid').addEventListener('click', handleGridClick);
     $('sttm-cat-list').addEventListener('click', handleCategoryListClick);
@@ -1167,7 +1403,7 @@ function buildModalDom() {
         if (!catBtn) return;
         activeCategory = catBtn.dataset.cat || 'all';
         renderFilterBars();
-        renderGrid();
+        renderGrid(true);
     });
 
     $('sttm-tag-bar').addEventListener('click', (e) => {
@@ -1175,7 +1411,7 @@ function buildModalDom() {
         if (!tagBtn) return;
         activeTag = tagBtn.dataset.tag || '';
         renderFilterBars();
-        renderGrid();
+        renderGrid(true);
     });
 
     $('sttm-palette-grid').addEventListener('click', (e) => {
@@ -1187,8 +1423,6 @@ function buildModalDom() {
         saveSettings();
         applyUiAppearance();
         renderPaletteGrid();
-        const preset = THEME_PRESETS[s.ui.themeKey] || THEME_PRESETS.mono_light;
-        $('sttm-custom-color').value = preset.accent;
     });
 
     $('sttm-btn-close').addEventListener('click', closeManager);
@@ -1197,8 +1431,8 @@ function buildModalDom() {
         closeManager();
     });
 
-    $('sttm-btn-undo').addEventListener('click', () => {
-        if (previousThemeName) applyThemeByName(previousThemeName, true);
+    $('sttm-btn-undo').addEventListener('click', async () => {
+        if (previousThemeName) await applyThemeByName(previousThemeName, true);
     });
 
     // 导入选择：单个 / 多个
@@ -1221,36 +1455,80 @@ function buildModalDom() {
     $('sttm-btn-batch').addEventListener('click', () => {
         batchMode = !batchMode;
         if (!batchMode) selectedThemes.clear();
-        renderGrid();
+        renderGrid(false);
     });
-    $('sttm-btn-view').addEventListener('click', () => {
-        const s = getSettings();
-        s.ui.viewMode = s.ui.viewMode === 'list' ? 'grid' : 'list';
-        saveSettings();
-        applyUiAppearance();
-    });
-    $('sttm-btn-appear').addEventListener('click', openAppearanceSubmodal);
     $('sttm-btn-refresh').addEventListener('click', async () => {
-        await refreshAll();
+        await refreshAll(true);
         notify('主题列表已刷新', 'info');
     });
 
+    // 设置区控件
+    $('sttm-view-grid-btn').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.viewMode = 'grid';
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-view-list-btn').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.viewMode = 'list';
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-custom-color').addEventListener('input', (e) => {
+        const s = getSettings();
+        s.ui.customAccent = e.target.value;
+        saveSettings();
+        applyUiAppearance();
+        renderPaletteGrid();
+    });
+    $('sttm-offset-range').addEventListener('input', (e) => {
+        const val = Number(e.target.value) || 0;
+        const s = getSettings();
+        s.ui.extraTopPx = val;
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-close-after-apply-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.closeAfterApply = Boolean(e.target.checked);
+        saveSettings();
+        syncSettingsControls();
+    });
+    $('sttm-auto-reload-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.autoReloadAfterUpdate = Boolean(e.target.checked);
+        saveSettings();
+        syncSettingsControls();
+        notify(s.ui.autoReloadAfterUpdate ? '已开启更新后自动刷新' : '已关闭更新后自动刷新', 'info');
+    });
+    $('sttm-settings-manage-cats').addEventListener('click', openCategorySubmodal);
+    $('sttm-btn-reload-now').addEventListener('click', reloadSillyTavernPage);
+
+    // 搜索与一键清空
     $('sttm-search').addEventListener('input', (e) => {
         searchQuery = e.target.value || '';
+        setHidden($('sttm-search-clear'), !searchQuery);
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(renderGrid, 150);
+        searchTimer = setTimeout(() => renderGrid(true), 120);
+    });
+    $('sttm-search-clear').addEventListener('click', () => {
+        searchQuery = '';
+        $('sttm-search').value = '';
+        setHidden($('sttm-search-clear'), true);
+        renderGrid(true);
     });
     $('sttm-sort').addEventListener('change', (e) => {
         sortMode = e.target.value;
-        renderGrid();
+        renderGrid(true);
     });
 
     $('sttm-batch-all').addEventListener('click', () => {
-        const list = getFilteredThemes();
+        const list = currentFilteredList;
         const allSelected = list.length > 0 && list.every(t => selectedThemes.has(t.name));
         if (allSelected) list.forEach(t => selectedThemes.delete(t.name));
         else list.forEach(t => selectedThemes.add(t.name));
-        renderGrid();
+        renderGrid(false);
     });
     $('sttm-batch-cat').addEventListener('click', () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
@@ -1261,7 +1539,7 @@ function buildModalDom() {
         if (clean && !cats.includes(clean)) cats.push(clean);
         selectedThemes.forEach(name => updateThemeMeta(name, { category: clean }));
         renderFilterBars();
-        renderGrid();
+        renderGrid(false);
         notify(`已将 ${selectedThemes.size} 个主题移入「${clean || '未分类'}」`, 'success');
     });
     $('sttm-batch-tag').addEventListener('click', () => {
@@ -1275,7 +1553,7 @@ function buildModalDom() {
             updateThemeMeta(name, { tags: Array.from(new Set([...meta.tags, ...newTags])) });
         });
         renderFilterBars();
-        renderGrid();
+        renderGrid(false);
         notify(`已为 ${selectedThemes.size} 个主题添加标签`, 'success');
     });
     $('sttm-batch-export').addEventListener('click', () => {
@@ -1300,7 +1578,7 @@ function buildModalDom() {
             }
         }
         saveSettings();
-        await refreshAll();
+        await refreshAll(false);
         notify(`已批量删除 ${ok} 个主题`, 'success');
     });
 
@@ -1336,7 +1614,7 @@ function buildModalDom() {
         updateThemeMeta(editingThemeName, { category, tags, note, preview });
         closeEditSubmodal();
         renderFilterBars();
-        renderGrid();
+        renderGrid(false);
         notify('已保存美化信息', 'success');
     });
     $('sttm-btn-upload-img').addEventListener('click', () => $('sttm-file-img').click());
@@ -1373,51 +1651,24 @@ function buildModalDom() {
             await saveThemeToServer({ ...src, name: newName });
             updateThemeMeta(newName, { ...getThemeMeta(editingThemeName) });
             closeEditSubmodal();
-            await refreshAll();
+            await refreshAll(true);
             notify(`已另存为：${newName}`, 'success');
         } catch (err) {
             notify(err.message, 'error');
         }
     });
-
-    $('sttm-appear-backdrop').addEventListener('click', (e) => {
-        if (e.target.id === 'sttm-appear-backdrop') closeAppearanceSubmodal();
-    });
-    $('sttm-appear-close').addEventListener('click', closeAppearanceSubmodal);
-    $('sttm-custom-color').addEventListener('input', (e) => {
-        const s = getSettings();
-        s.ui.customAccent = e.target.value;
-        saveSettings();
-        applyUiAppearance();
-        renderPaletteGrid();
-    });
-    $('sttm-offset-range').addEventListener('input', (e) => {
-        const val = Number(e.target.value) || 0;
-        $('sttm-offset-val').textContent = `${val}px`;
-        const s = getSettings();
-        s.ui.extraTopPx = val;
-        saveSettings();
-        applyUiAppearance();
-    });
-    $('sttm-auto-reload-chk').addEventListener('change', (e) => {
-        const s = getSettings();
-        s.ui.autoReloadAfterUpdate = Boolean(e.target.checked);
-        saveSettings();
-        syncAutoReloadCheckboxes();
-        notify(s.ui.autoReloadAfterUpdate ? '已开启更新后自动刷新' : '已关闭更新后自动刷新', 'info');
-    });
-    $('sttm-btn-reload-now').addEventListener('click', reloadSillyTavernPage);
 }
 
-async function refreshAll() {
+async function refreshAll(resetScroll = true) {
     await fetchInstalledThemes();
     renderFilterBars();
-    renderGrid();
+    renderGrid(resetScroll);
 }
 
 async function openManager() {
     buildModalDom();
     closeAllSubmodals();
+    switchTab('themes');
     updateUndoButton();
     applyUiAppearance();
     if (!dialogEl.open) {
@@ -1427,7 +1678,19 @@ async function openManager() {
             dialogEl.setAttribute('open', '');
         }
     }
-    await refreshAll();
+    // 若已有缓存先秒开展示，再静默拉取最新列表，打开零白屏
+    if (cachedThemes.length > 0) {
+        renderFilterBars();
+        renderGrid(false);
+        fetchInstalledThemes().then(() => {
+            if (dialogEl?.open) {
+                renderFilterBars();
+                renderGrid(false);
+            }
+        });
+    } else {
+        await refreshAll(true);
+    }
 }
 
 function closeManager() {
@@ -1451,7 +1714,7 @@ function mountEntryPoints() {
             </div>
             <div class="inline-drawer-content">
                 <p style="font-size:12px; opacity:0.8; margin:6px 0 8px;">
-                    原生顶层全屏管理本地美化 JSON，支持单个/批量导入、分类标签、10 套自然淡色/食物系配色与扩展更新后自动刷新。
+                    顶层全屏分区管理本地美化（美化区 + 一些设置），支持分批流畅加载、单/多选导入、10 套淡色食物系配色与更新后自动刷新。
                 </p>
                 <label class="checkbox_label" style="margin:6px 0 10px; display:flex; align-items:center; gap:6px; cursor:pointer;">
                     <input type="checkbox" id="sttm-settings-auto-reload" />
@@ -1470,9 +1733,9 @@ function mountEntryPoints() {
             const s = getSettings();
             s.ui.autoReloadAfterUpdate = Boolean(e.target.checked);
             saveSettings();
-            syncAutoReloadCheckboxes();
+            syncSettingsControls();
         });
-        syncAutoReloadCheckboxes();
+        syncSettingsControls();
     }
 
     const extMenu = document.getElementById('extensionsMenu');
@@ -1502,13 +1765,13 @@ function initExtension() {
     mountEntryPoints();
     buildModalDom();
     applyUiAppearance();
-    syncAutoReloadCheckboxes();
+    syncSettingsControls();
 
     const ctx = getContextSafe();
     const { eventSource, event_types } = ctx;
     if (eventSource && event_types?.THEME_UPDATED) {
         eventSource.on(event_types.THEME_UPDATED, () => {
-            if (dialogEl && dialogEl.open) renderGrid();
+            if (dialogEl && dialogEl.open) renderGrid(false);
         });
     }
 }

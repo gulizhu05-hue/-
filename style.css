@@ -1,4 +1,4 @@
-/* SillyTavern 自用美化管理器 (Theme Manager) v1.9.0
+/* SillyTavern 自用美化管理器 (Theme Manager) v2.1.0
  * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染
  * 注意：.sttm-hidden / [hidden] 规则必须置于文件最末尾且具备最高优先级，避免被 .sttm-submodal-backdrop / .sttm-btn 等覆盖
  */
@@ -779,13 +779,220 @@ dialog#sttm-dialog::backdrop {
     cursor: pointer !important;
 }
 
+
+/* 顶部分区切换栏（美化区 / 一些设置） */
+#sttm-dialog .sttm-nav-bar {
+    padding: 0 16px 10px !important;
+    background: var(--sttm-surface) !important;
+    flex-shrink: 0 !important;
+}
+
+#sttm-dialog .sttm-nav-segmented {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 4px !important;
+    border-radius: 999px !important;
+    background: var(--sttm-surface-2) !important;
+    border: 1px solid var(--sttm-border) !important;
+    max-width: 360px !important;
+}
+
+#sttm-dialog .sttm-nav-tab {
+    flex: 1 !important;
+    font-family: inherit !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    padding: 7px 14px !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+    border: none !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: var(--sttm-text-muted) !important;
+    cursor: pointer !important;
+    touch-action: manipulation !important;
+    box-shadow: none !important;
+}
+
+#sttm-dialog .sttm-nav-tab.active {
+    background: var(--sttm-accent) !important;
+    color: var(--sttm-accent-text) !important;
+    font-weight: 600 !important;
+}
+
+#sttm-dialog .sttm-pane {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+
+#sttm-dialog .sttm-settings-pane {
+    overflow-y: auto !important;
+    padding: 8px 16px 36px !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+
+#sttm-dialog .sttm-settings-inner {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    max-width: 680px !important;
+    width: 100% !important;
+    margin: 0 auto !important;
+}
+
+#sttm-dialog .sttm-setting-card {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    padding: 15px 16px !important;
+    border-radius: 18px !important;
+    background: var(--sttm-surface-2) !important;
+    border: 1px solid var(--sttm-border) !important;
+}
+
+#sttm-dialog .sttm-setting-card-title {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    color: var(--sttm-text) !important;
+}
+
+
+/* v2.1 触控手感、平滑切换动画、搜索清空与回到顶部 */
+@keyframes sttmFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+#sttm-dialog .sttm-pane:not(.sttm-hidden),
+#sttm-dialog .sttm-submodal {
+    animation: sttmFadeIn 0.16s ease-out !important;
+}
+
+#sttm-dialog .sttm-btn,
+#sttm-dialog .sttm-chip,
+#sttm-dialog .sttm-nav-tab,
+#sttm-dialog .sttm-palette-item,
+#sttm-dialog .sttm-fav-btn {
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.1s ease !important;
+    -webkit-tap-highlight-color: transparent !important;
+}
+
+#sttm-dialog .sttm-btn:active,
+#sttm-dialog .sttm-chip:active,
+#sttm-dialog .sttm-nav-tab:active,
+#sttm-dialog .sttm-palette-item:active,
+#sttm-dialog .sttm-fav-btn:active {
+    transform: scale(0.95) !important;
+}
+
+#sttm-dialog .sttm-close-btn {
+    width: 34px !important;
+    height: 34px !important;
+}
+
+#sttm-dialog .sttm-card-actions-row .sttm-btn {
+    padding: 6px 8px !important;
+    font-size: 12px !important;
+}
+
+#sttm-dialog .sttm-search-wrap {
+    position: relative !important;
+    flex: 1 !important;
+    min-width: 120px !important;
+    display: flex !important;
+    align-items: center !important;
+}
+
+#sttm-dialog .sttm-search-wrap .sttm-search-input {
+    width: 100% !important;
+    padding-right: 30px !important;
+}
+
+#sttm-dialog .sttm-search-clear {
+    position: absolute !important;
+    right: 6px !important;
+    width: 22px !important;
+    height: 22px !important;
+    min-width: 22px !important;
+    min-height: 22px !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: var(--sttm-border) !important;
+    color: var(--sttm-text-muted) !important;
+    font-size: 11px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    cursor: pointer !important;
+    touch-action: manipulation !important;
+}
+
+#sttm-dialog .sttm-load-more {
+    display: block !important;
+    margin: 14px auto 8px !important;
+    padding: 8px 18px !important;
+    border-radius: 999px !important;
+    border: 1px solid var(--sttm-border) !important;
+    background: var(--sttm-surface-2) !important;
+    color: var(--sttm-text-muted) !important;
+    font-size: 12px !important;
+    cursor: pointer !important;
+    touch-action: manipulation !important;
+}
+
+#sttm-dialog .sttm-fab-top {
+    position: absolute !important;
+    right: 16px !important;
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 38px !important;
+    height: 38px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    background: var(--sttm-accent) !important;
+    color: var(--sttm-accent-text) !important;
+    border: none !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18) !important;
+    font-size: 15px !important;
+    z-index: 15 !important;
+}
+
+@media (max-width: 640px) {
+    #sttm-dialog .sttm-list-view .sttm-card {
+        flex-wrap: wrap !important;
+        align-items: center !important;
+    }
+    #sttm-dialog .sttm-list-view .sttm-card-content {
+        flex: 1 1 calc(100% - 70px) !important;
+    }
+    #sttm-dialog .sttm-list-view .sttm-card-actions {
+        width: 100% !important;
+        margin-top: 6px !important;
+        justify-content: space-between !important;
+    }
+    #sttm-dialog .sttm-list-view .sttm-card-actions-row {
+        flex: 1 !important;
+    }
+    #sttm-dialog .sttm-list-view .sttm-card-actions-row .sttm-btn {
+        flex: 1 !important;
+    }
+}
+
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
 dialog#sttm-dialog .sttm-hidden,
 dialog#sttm-dialog [hidden],
 dialog#sttm-dialog .sttm-submodal-backdrop.sttm-hidden,
 dialog#sttm-dialog .sttm-batch-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-filter-row.sttm-hidden,
-dialog#sttm-dialog .sttm-btn.sttm-hidden {
+dialog#sttm-dialog .sttm-btn.sttm-hidden,
+dialog#sttm-dialog .sttm-pane.sttm-hidden,
+dialog#sttm-dialog .sttm-search-clear.sttm-hidden,
+dialog#sttm-dialog .sttm-load-more.sttm-hidden {
     display: none !important;
     visibility: hidden !important;
     pointer-events: none !important;
