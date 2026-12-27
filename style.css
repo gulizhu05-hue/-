@@ -1,4 +1,4 @@
-/* 抹茶美化管理 (Matcha Theme Manager) v0.1
+/* 抹茶美化管理 (Matcha Theme Manager) v0.2
  * 使用原生 HTML5 <dialog>.showModal() 顶层全屏渲染 + 桌面/手机可拖动当前美化小悬浮窗
  * 注意：.sttm-hidden / [hidden] 规则必须置于文件最末尾且具备最高优先级，避免被 .sttm-submodal-backdrop / .sttm-btn 等覆盖
  */
@@ -1420,6 +1420,21 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-actions-row .sttm-btn {
     padding: 4px 3px !important;
     font-size: 10.5px !important;
+}
+
+
+/* 单套实时小沙盒预览 */
+#sttm-dialog .sttm-sandbox-modal {
+    width: min(460px, 100%) !important;
+}
+
+#sttm-dialog .sttm-sandbox-frame {
+    width: 100% !important;
+    height: 270px !important;
+    border: 1px solid var(--sttm-border) !important;
+    border-radius: 16px !important;
+    background: #18181b !important;
+    display: block !important;
 }
 
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */

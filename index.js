@@ -1,12 +1,13 @@
-/* 抹茶美化管理 (Matcha Theme Manager) v0.1
+/* 抹茶美化管理 (Matcha Theme Manager) v0.2
  * 分区：美化 + 功能 | 支持 17 套淡色/食物系配色、当前美化可拖动小悬浮窗、扩展内检查更新并自动刷新、本地封面缓存与 ZIP 批量导入导出
  */
 
 const MODULE_NAME = 'st_theme_manager';
-const VERSION_LABEL = 'v0.1';
+const VERSION_LABEL = 'v0.2';
 const PAGE_SIZE = 36;
 const COVER_DB_NAME = 'sttm_covers_db';
 const COVER_STORE_NAME = 'covers';
+const PALETTE_STORE_NAME = 'palettes';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
 
 const THEME_PRESETS = {
@@ -297,6 +298,9 @@ const DEFAULT_SETTINGS = Object.freeze({
         autoReloadAfterUpdate: true,
         closeAfterApply: true,
         showCustomCovers: true,
+        parseCustomCssPreview: true,
+        autoCaptureLivePalette: true,
+        enableSandboxPreview: true,
         showFloatingPill: true,
         pillPos: null, // { x, y }
     },
@@ -325,6 +329,10 @@ let coverDbPromise = null;
 let detectedExtMeta = null;
 const selectedThemes = new Set();
 const localCoverCache = new Map();
+const cachedPaletteMap = new Map();
+const parsedCssPaletteCache = new Map();
+let sandboxThemeName = '';
+let paletteScanRunning = false;
 
 function $(id) {
     return document.getElementById(id);
@@ -390,6 +398,9 @@ function getSettings() {
         if (typeof s.ui.autoReloadAfterUpdate !== 'boolean') s.ui.autoReloadAfterUpdate = true;
         if (typeof s.ui.closeAfterApply !== 'boolean') s.ui.closeAfterApply = true;
         if (typeof s.ui.showCustomCovers !== 'boolean') s.ui.showCustomCovers = true;
+        if (typeof s.ui.parseCustomCssPreview !== 'boolean') s.ui.parseCustomCssPreview = true;
+        if (typeof s.ui.autoCaptureLivePalette !== 'boolean') s.ui.autoCaptureLivePalette = true;
+        if (typeof s.ui.enableSandboxPreview !== 'boolean') s.ui.enableSandboxPreview = true;
         if (typeof s.ui.showFloatingPill !== 'boolean') s.ui.showFloatingPill = true;
         if (s.ui.baseBgMode !== 'white' && s.ui.baseBgMode !== 'eyecare') s.ui.baseBgMode = 'eyecare';
         if (s.ui.gridCols !== 3) s.ui.gridCols = 2;
@@ -696,11 +707,14 @@ function openCoverDb() {
     if (!coverDbPromise) {
         coverDbPromise = new Promise((resolve) => {
             try {
-                const req = indexedDB.open(COVER_DB_NAME, 1);
+                const req = indexedDB.open(COVER_DB_NAME, 2);
                 req.onupgradeneeded = (e) => {
                     const db = e.target.result;
                     if (!db.objectStoreNames.contains(COVER_STORE_NAME)) {
                         db.createObjectStore(COVER_STORE_NAME);
+                    }
+                    if (!db.objectStoreNames.contains(PALETTE_STORE_NAME)) {
+                        db.createObjectStore(PALETTE_STORE_NAME);
                     }
                 };
                 req.onsuccess = () => resolve(req.result);
@@ -711,6 +725,84 @@ function openCoverDb() {
         });
     }
     return coverDbPromise;
+}
+
+async function loadAllCachedPalettes() {
+    const db = await openCoverDb();
+    if (!db || !db.objectStoreNames.contains(PALETTE_STORE_NAME)) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(PALETTE_STORE_NAME, 'readonly');
+            const store = tx.objectStore(PALETTE_STORE_NAME);
+            const req = store.openCursor();
+            req.onsuccess = (e) => {
+                const cursor = e.target.result;
+                if (cursor) {
+                    if (cursor.value && typeof cursor.value === 'object') {
+                        cachedPaletteMap.set(String(cursor.key), cursor.value);
+                    }
+                    cursor.continue();
+                } else {
+                    resolve();
+                }
+            };
+            req.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function saveCachedPalette(themeName, paletteObj) {
+    if (!themeName || !paletteObj) return;
+    cachedPaletteMap.set(themeName, paletteObj);
+    const db = await openCoverDb();
+    if (!db || !db.objectStoreNames.contains(PALETTE_STORE_NAME)) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(PALETTE_STORE_NAME, 'readwrite');
+            tx.objectStore(PALETTE_STORE_NAME).put(paletteObj, themeName);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function deleteCachedPalette(themeName) {
+    if (!themeName) return;
+    cachedPaletteMap.delete(themeName);
+    parsedCssPaletteCache.delete(themeName);
+    const db = await openCoverDb();
+    if (!db || !db.objectStoreNames.contains(PALETTE_STORE_NAME)) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(PALETTE_STORE_NAME, 'readwrite');
+            tx.objectStore(PALETTE_STORE_NAME).delete(themeName);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
+}
+
+async function clearAllCachedPalettes() {
+    cachedPaletteMap.clear();
+    parsedCssPaletteCache.clear();
+    const db = await openCoverDb();
+    if (!db || !db.objectStoreNames.contains(PALETTE_STORE_NAME)) return;
+    return new Promise((resolve) => {
+        try {
+            const tx = db.transaction(PALETTE_STORE_NAME, 'readwrite');
+            tx.objectStore(PALETTE_STORE_NAME).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+        } catch {
+            resolve();
+        }
+    });
 }
 
 async function loadAllLocalCovers() {
@@ -1133,11 +1225,23 @@ function syncSettingsControls() {
     const showCoversChk = $('sttm-show-covers-chk');
     if (showCoversChk) showCoversChk.checked = Boolean(ui.showCustomCovers);
 
+    const parseCssChk = $('sttm-parse-css-chk');
+    if (parseCssChk) parseCssChk.checked = Boolean(ui.parseCustomCssPreview);
+
+    const autoCaptureChk = $('sttm-auto-capture-chk');
+    if (autoCaptureChk) autoCaptureChk.checked = Boolean(ui.autoCaptureLivePalette);
+
+    const sandboxChk = $('sttm-sandbox-preview-chk');
+    if (sandboxChk) sandboxChk.checked = Boolean(ui.enableSandboxPreview);
+
     const showPillChk = $('sttm-show-pill-chk');
     if (showPillChk) showPillChk.checked = Boolean(ui.showFloatingPill);
 
     const coverCountEl = $('sttm-cover-count');
     if (coverCountEl) coverCountEl.textContent = `已缓存 ${localCoverCache.size} 张本地封面`;
+
+    const palCountEl = $('sttm-palette-cache-count');
+    if (palCountEl) palCountEl.textContent = `已缓存 ${cachedPaletteMap.size} 套真实色卡`;
 
     const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.matcha_milk;
     const colorInput = $('sttm-custom-color');
@@ -1276,6 +1380,7 @@ async function fetchInstalledThemes() {
     }
 
     cachedThemes = Array.from(themeMap.values());
+    parsedCssPaletteCache.clear();
     return cachedThemes;
 }
 
@@ -1383,6 +1488,12 @@ async function applyThemeByName(themeName, isUndo = false) {
         updateFloatingPill();
         if (verified === themeName || appliedDirectly) {
             notify(`已切换到主题：${themeName}`, 'success');
+            if (getSettings().ui.autoCaptureLivePalette) {
+                setTimeout(() => captureLiveRenderedPalette(themeName), 450);
+                if (hasCssImport) {
+                    setTimeout(() => captureLiveRenderedPalette(themeName), 1700);
+                }
+            }
         } else {
             notify(`未能自动切换到「${themeName}」，请刷新酒馆后重试`, 'warning');
         }
@@ -1464,6 +1575,7 @@ async function deleteThemeOnServer(themeName) {
     removeThemeOptionFromSelect(themeName);
     await removeThemeFromPowerUserCache(themeName);
     await deleteLocalCover(themeName);
+    await deleteCachedPalette(themeName);
 }
 
 function getThemeMeta(themeName) {
@@ -1645,27 +1757,544 @@ function getFilteredThemes() {
     return list;
 }
 
-function renderAutoPreviewHtml(theme) {
-    const bg = theme.chat_tint_color || theme.blur_tint_color || '#1b1d26';
-    const userBg = theme.user_mes_blur_tint_color || 'rgba(255, 255, 255, 0.14)';
-    const botBg = theme.bot_mes_blur_tint_color || 'rgba(255, 255, 255, 0.08)';
-    const text = theme.main_text_color || '#e6e8ef';
-    const quote = theme.quote_text_color || '#f5d08a';
-    const italic = theme.italics_text_color || '#a5b4fc';
+/* ---------- 配色解析、实时抓色、批量扫描与单套沙盒预览引擎 ---------- */
 
-    const swatches = [bg, text, quote, italic, userBg]
-        .filter(Boolean)
+function parseColorRgba(colorStr) {
+    if (!colorStr || typeof colorStr !== 'string') return null;
+    const s = colorStr.trim().toLowerCase();
+    if (!s || s === 'transparent' || s === 'none' || s === 'inherit' || s === 'initial' || s === 'unset' || s === 'currentcolor') {
+        return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    const hexMatch = s.match(/^#([0-9a-f]{3,8})$/i);
+    if (hexMatch) {
+        const h = hexMatch[1];
+        if (h.length === 3 || h.length === 4) {
+            const r = parseInt(h[0] + h[0], 16);
+            const g = parseInt(h[1] + h[1], 16);
+            const b = parseInt(h[2] + h[2], 16);
+            const a = h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1;
+            return { r, g, b, a };
+        }
+        if (h.length === 6 || h.length === 8) {
+            const r = parseInt(h.slice(0, 2), 16);
+            const g = parseInt(h.slice(2, 4), 16);
+            const b = parseInt(h.slice(4, 6), 16);
+            const a = h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1;
+            return { r, g, b, a };
+        }
+    }
+    const rgbMatch = s.match(/^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+    if (rgbMatch) {
+        let a = 1;
+        if (rgbMatch[4] !== undefined) {
+            a = rgbMatch[4].endsWith('%') ? parseFloat(rgbMatch[4]) / 100 : parseFloat(rgbMatch[4]);
+        }
+        return { r: Number(rgbMatch[1]), g: Number(rgbMatch[2]), b: Number(rgbMatch[3]), a: Number.isFinite(a) ? a : 1 };
+    }
+    const hslMatch = s.match(/^hsla?\(\s*([\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+    if (hslMatch) {
+        const h = (Number(hslMatch[1]) % 360) / 360;
+        const sat = Number(hslMatch[2]) / 100;
+        const lum = Number(hslMatch[3]) / 100;
+        let a = 1;
+        if (hslMatch[4] !== undefined) {
+            a = hslMatch[4].endsWith('%') ? parseFloat(hslMatch[4]) / 100 : parseFloat(hslMatch[4]);
+        }
+        const q = lum < 0.5 ? lum * (1 + sat) : lum + sat - lum * sat;
+        const p = 2 * lum - q;
+        const hue2rgb = (t) => {
+            let tt = t;
+            if (tt < 0) tt += 1;
+            if (tt > 1) tt -= 1;
+            if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+            if (tt < 1 / 2) return q;
+            if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+            return p;
+        };
+        return {
+            r: Math.round(hue2rgb(h + 1 / 3) * 255),
+            g: Math.round(hue2rgb(h) * 255),
+            b: Math.round(hue2rgb(h - 1 / 3) * 255),
+            a: Number.isFinite(a) ? a : 1,
+        };
+    }
+    return null;
+}
+
+function isUsableSolidColor(val, minAlpha = 0.08) {
+    if (!val || typeof val !== 'string') return false;
+    const s = val.trim();
+    if (!s || /gradient\(/i.test(s)) return false;
+    const parsed = parseColorRgba(s);
+    if (!parsed) return false;
+    return parsed.a >= minAlpha;
+}
+
+function isUsableBgValue(val, minAlpha = 0.08) {
+    if (!val || typeof val !== 'string') return false;
+    const s = val.trim();
+    if (!s) return false;
+    if (/(?:linear|radial|conic)-gradient\(/i.test(s)) return true;
+    return isUsableSolidColor(s, minAlpha);
+}
+
+function estimateBgLuminance(bgVal) {
+    if (!bgVal || typeof bgVal !== 'string') return 35;
+    let parsed = parseColorRgba(bgVal);
+    if (!parsed) {
+        const firstColor = bgVal.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)/i);
+        if (firstColor) parsed = parseColorRgba(firstColor[0]);
+    }
+    if (!parsed) return 35;
+    return (parsed.r * 299 + parsed.g * 587 + parsed.b * 114) / 1000;
+}
+
+function extractColorToken(rawVal, allowGradient = false) {
+    if (!rawVal || typeof rawVal !== 'string') return '';
+    const cleaned = rawVal.replace(/!important/gi, '').trim();
+    if (!cleaned) return '';
+    if (allowGradient && /(?:linear|radial|conic)-gradient\(/i.test(cleaned)) {
+        const m = cleaned.match(/(?:linear|radial|conic)-gradient\([^;]+\)/i);
+        if (m) return m[0].trim();
+    }
+    const m = cleaned.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)/i);
+    return m ? m[0].trim() : '';
+}
+
+function resolveCssVarValue(rawVal, varMap, depth = 0) {
+    if (!rawVal || depth > 4) return rawVal || '';
+    return rawVal.replace(/var\(\s*(--[\w-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (_, name, fallback) => {
+        const hit = varMap.get(name.toLowerCase());
+        if (hit) return resolveCssVarValue(hit, varMap, depth + 1);
+        return fallback ? resolveCssVarValue(fallback.trim(), varMap, depth + 1) : '';
+    });
+}
+
+function parsePaletteFromCssText(cssText) {
+    if (!cssText || typeof cssText !== 'string') return null;
+    const stripped = cssText.replace(/\/\*[\s\S]*?\*\//g, ' ');
+    const varMap = new Map();
+    const varRe = /(--[a-zA-Z0-9_-]+)\s*:\s*([^;{}]+);/g;
+    let vm;
+    while ((vm = varRe.exec(stripped)) !== null) {
+        const k = vm[1].trim().toLowerCase();
+        const v = vm[2].replace(/!important/gi, '').trim();
+        if (v) varMap.set(k, v);
+    }
+
+    const pickVar = (names, allowGrad = false) => {
+        for (const name of names) {
+            const raw = varMap.get(name.toLowerCase());
+            if (!raw) continue;
+            const resolved = resolveCssVarValue(raw, varMap);
+            const tok = extractColorToken(resolved, allowGrad);
+            if (tok && (allowGrad ? isUsableBgValue(tok) : isUsableSolidColor(tok))) return tok;
+        }
+        return '';
+    };
+
+    const pickVarByPattern = (regex, allowGrad = false) => {
+        for (const [k, raw] of varMap.entries()) {
+            if (!regex.test(k)) continue;
+            const resolved = resolveCssVarValue(raw, varMap);
+            const tok = extractColorToken(resolved, allowGrad);
+            if (tok && (allowGrad ? isUsableBgValue(tok) : isUsableSolidColor(tok))) return tok;
+        }
+        return '';
+    };
+
+    const blockResults = { bg: '', botBg: '', userBg: '', text: '', quote: '', italic: '' };
+    const blockRe = /([^{}@]+)\{([^{}]+)\}/g;
+    let bm;
+    while ((bm = blockRe.exec(stripped)) !== null) {
+        const sel = bm[1].trim().toLowerCase();
+        const body = bm[2];
+        const bgDecl = body.match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i);
+        const colDecl = body.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+        const bgVal = bgDecl ? extractColorToken(resolveCssVarValue(bgDecl[1], varMap), true) : '';
+        const colVal = colDecl ? extractColorToken(resolveCssVarValue(colDecl[1], varMap), false) : '';
+
+        if (bgVal && isUsableBgValue(bgVal)) {
+            if (!blockResults.bg && /(?:^|,|\s)(?:body|html|#chat|#sheld|#bg1)(?:$|,|\s|:|\[)/.test(sel)) {
+                blockResults.bg = bgVal;
+            }
+            if (!blockResults.userBg && /is_user\s*=\s*["']?true["']?|\.user_mes/.test(sel)) {
+                blockResults.userBg = bgVal;
+            } else if (!blockResults.botBg && (/is_user\s*=\s*["']?false["']?|\.bot_mes/.test(sel) || /(?:^|,|\s)\.mes(?:_block|_text)?(?:$|,|\s|:|\[)/.test(sel))) {
+                blockResults.botBg = bgVal;
+            }
+        }
+        if (colVal && isUsableSolidColor(colVal)) {
+            const isQuoteSel = /(?:^|,|\s)(?:\.mes_text\s+)?q(?:$|,|\s|:)/.test(sel);
+            const isItalicSel = /(?:^|,|\s)(?:\.mes_text\s+)?(?:em|i)(?:$|,|\s|:)/.test(sel);
+            if (isQuoteSel) {
+                if (!blockResults.quote) blockResults.quote = colVal;
+            } else if (isItalicSel) {
+                if (!blockResults.italic) blockResults.italic = colVal;
+            } else if (!blockResults.text && /(?:^|,|\s)(?:body|#chat|\.mes_text|\.mes)(?:$|,|\s|:|\[)/.test(sel)) {
+                blockResults.text = colVal;
+            }
+        }
+    }
+
+    const bg = pickVar(['--smartthemechattintcolor', '--smartthemeblurtintcolor', '--chat-bg', '--bg-color', '--main-bg', '--theme-bg', '--surface-bg', '--background-color'], true)
+        || blockResults.bg
+        || pickVarByPattern(/chat.*bg|main.*bg|body.*bg|^--bg(?:-color|-main)?$/, true);
+    const botBg = pickVar(['--smartthemebotmesblurtintcolor', '--bot-bg', '--bot-mes-bg', '--ai-bg', '--mes-bg', '--card-bg', '--bubble-bg'], true)
+        || blockResults.botBg
+        || pickVarByPattern(/bot.*bg|mes.*bg|bubble|card.*bg/, true);
+    const userBg = pickVar(['--smartthemeusermesblurtintcolor', '--user-bg', '--user-mes-bg', '--me-bg', '--accent-soft'], true)
+        || blockResults.userBg
+        || pickVarByPattern(/user.*bg|me.*bg/, true);
+    const text = pickVar(['--smartthemebodycolor', '--text-color', '--main-text', '--font-color', '--body-color', '--text-primary'])
+        || blockResults.text
+        || pickVarByPattern(/text.*color|main.*text|body.*color/);
+    const quote = pickVar(['--smartthemequotecolor', '--quote-color', '--accent-color', '--accent', '--primary-color', '--theme-color'])
+        || blockResults.quote
+        || pickVarByPattern(/quote|accent|primary|highlight/);
+    const italic = pickVar(['--smartthemeemcolor', '--italic-color', '--em-color', '--secondary-color', '--sub-color'])
+        || blockResults.italic
+        || pickVarByPattern(/italic|em-color|secondary/);
+
+    if (!bg && !botBg && !userBg && !text && !quote && !italic) return null;
+    return { bg, botBg, userBg, text, quote, italic };
+}
+
+function finalizeThemePalette(theme, overridePalette = null) {
+    const jsonBg = isUsableBgValue(theme?.chat_tint_color)
+        ? theme.chat_tint_color
+        : (isUsableBgValue(theme?.blur_tint_color) ? theme.blur_tint_color : '');
+    const jsonBot = isUsableBgValue(theme?.bot_mes_blur_tint_color) ? theme.bot_mes_blur_tint_color : '';
+    const jsonUser = isUsableBgValue(theme?.user_mes_blur_tint_color) ? theme.user_mes_blur_tint_color : '';
+    const jsonText = isUsableSolidColor(theme?.main_text_color) ? theme.main_text_color : '';
+    const jsonQuote = isUsableSolidColor(theme?.quote_text_color) ? theme.quote_text_color : '';
+    const jsonItalic = isUsableSolidColor(theme?.italics_text_color) ? theme.italics_text_color : '';
+
+    const bg = (overridePalette?.bg && isUsableBgValue(overridePalette.bg))
+        ? overridePalette.bg
+        : (jsonBg || '#1b1d26');
+    const isLight = estimateBgLuminance(bg) >= 150;
+
+    const botBg = (overridePalette?.botBg && isUsableBgValue(overridePalette.botBg))
+        ? overridePalette.botBg
+        : (jsonBot || (isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.08)'));
+    const userBg = (overridePalette?.userBg && isUsableBgValue(overridePalette.userBg))
+        ? overridePalette.userBg
+        : (jsonUser || (isLight ? 'rgba(0, 0, 0, 0.09)' : 'rgba(255, 255, 255, 0.14)'));
+
+    let text = (overridePalette?.text && isUsableSolidColor(overridePalette.text))
+        ? overridePalette.text
+        : jsonText;
+    if (!text) {
+        text = isLight ? '#2b2d34' : '#e6e8ef';
+    } else if (isLight && estimateBgLuminance(text) > 215 && !overridePalette?.text) {
+        text = '#2b2d34';
+    }
+
+    const quote = (overridePalette?.quote && isUsableSolidColor(overridePalette.quote))
+        ? overridePalette.quote
+        : (jsonQuote || (isLight ? '#b45309' : '#f5d08a'));
+    const italic = (overridePalette?.italic && isUsableSolidColor(overridePalette.italic))
+        ? overridePalette.italic
+        : (jsonItalic || (isLight ? '#6366f1' : '#a5b4fc'));
+
+    const swatches = Array.from(new Set([bg, text, quote, italic, userBg, botBg].filter(Boolean))).slice(0, 5);
+    return { bg, botBg, userBg, text, quote, italic, swatches, source: overridePalette?.source || 'json' };
+}
+
+function getResolvedThemePalette(theme) {
+    if (!theme || !theme.name) return finalizeThemePalette(theme, null);
+    const { ui } = getSettings();
+    const cached = cachedPaletteMap.get(theme.name);
+    if (cached && cached.source === 'live' && ui.autoCaptureLivePalette) {
+        return finalizeThemePalette(theme, cached);
+    }
+    if (cached && cached.source === 'scan') {
+        return finalizeThemePalette(theme, cached);
+    }
+    if (ui.parseCustomCssPreview && typeof theme.custom_css === 'string' && theme.custom_css.trim()) {
+        let parsed = parsedCssPaletteCache.get(theme.name);
+        if (parsed === undefined) {
+            parsed = parsePaletteFromCssText(theme.custom_css) || null;
+            parsedCssPaletteCache.set(theme.name, parsed);
+        }
+        if (parsed) {
+            return finalizeThemePalette(theme, { ...parsed, source: 'css' });
+        }
+    }
+    return finalizeThemePalette(theme, null);
+}
+
+async function captureLiveRenderedPalette(themeName) {
+    if (!themeName || getActiveThemeName() !== themeName) return;
+    try {
+        const rootStyle = getComputedStyle(document.documentElement);
+        const readVar = (name) => rootStyle.getPropertyValue(name).trim();
+        const chatEl = document.getElementById('chat');
+        const botEl = document.querySelector('#chat .mes[is_user="false"]') || document.querySelector('#chat .mes');
+        const userEl = document.querySelector('#chat .mes[is_user="true"]');
+        const textEl = document.querySelector('#chat .mes_text') || chatEl || document.body;
+        const quoteEl = document.querySelector('#chat .mes_text q');
+        const italicEl = document.querySelector('#chat .mes_text em');
+
+        const readBg = (el) => {
+            if (!el) return '';
+            const st = getComputedStyle(el);
+            if (st.backgroundImage && /gradient\(/i.test(st.backgroundImage)) return st.backgroundImage;
+            return isUsableSolidColor(st.backgroundColor) ? st.backgroundColor : '';
+        };
+
+        const bg = readBg(chatEl)
+            || (isUsableBgValue(readVar('--SmartThemeChatTintColor')) ? readVar('--SmartThemeChatTintColor') : '')
+            || (isUsableBgValue(readVar('--SmartThemeBlurTintColor')) ? readVar('--SmartThemeBlurTintColor') : '')
+            || readBg(document.body);
+        const botBg = readBg(botEl)
+            || (isUsableBgValue(readVar('--SmartThemeBotMesBlurTintColor')) ? readVar('--SmartThemeBotMesBlurTintColor') : '');
+        const userBg = readBg(userEl)
+            || (isUsableBgValue(readVar('--SmartThemeUserMesBlurTintColor')) ? readVar('--SmartThemeUserMesBlurTintColor') : '');
+        const text = (textEl && isUsableSolidColor(getComputedStyle(textEl).color) ? getComputedStyle(textEl).color : '')
+            || readVar('--SmartThemeBodyColor');
+        const quote = (quoteEl && isUsableSolidColor(getComputedStyle(quoteEl).color) ? getComputedStyle(quoteEl).color : '')
+            || readVar('--SmartThemeQuoteColor');
+        const italic = (italicEl && isUsableSolidColor(getComputedStyle(italicEl).color) ? getComputedStyle(italicEl).color : '')
+            || readVar('--SmartThemeEmColor');
+
+        if (!bg && !botBg && !text) return;
+        await saveCachedPalette(themeName, {
+            bg, botBg, userBg, text, quote, italic,
+            source: 'live',
+            capturedAt: Date.now(),
+        });
+        syncSettingsControls();
+        if (dialogEl?.open) renderGrid(false);
+    } catch (err) {
+        console.warn('[ThemeManager] 抓取真实渲染色失败：', err);
+    }
+}
+
+async function fetchCssWithTimeout(url, timeoutMs = 3000) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+        const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+        if (!res.ok) return '';
+        const text = await res.text();
+        return text.slice(0, 120000);
+    } catch {
+        return '';
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+async function scanAllThemePalettes() {
+    if (paletteScanRunning) return;
+    if (!cachedThemes.length) await fetchInstalledThemes();
+    if (!cachedThemes.length) return notify('暂无可扫描的美化主题', 'info');
+
+    paletteScanRunning = true;
+    const btn = $('sttm-btn-scan-palettes');
+    const statusEl = $('sttm-palette-scan-status');
+    if (btn) btn.disabled = true;
+    if (statusEl) {
+        statusEl.textContent = `准备扫描 ${cachedThemes.length} 套美化...`;
+        setHidden(statusEl, false);
+    }
+
+    const importUrlCache = new Map();
+    let updated = 0;
+    let remoteHits = 0;
+    const total = cachedThemes.length;
+
+    try {
+        for (let i = 0; i < total; i++) {
+            const theme = cachedThemes[i];
+            const existing = cachedPaletteMap.get(theme.name);
+            if (existing?.source !== 'live') {
+                let cssText = typeof theme.custom_css === 'string' ? theme.custom_css : '';
+                if (cssText && /@import/i.test(cssText)) {
+                    const importRe = /@import\s+(?:url\(\s*["']?([^"')]+)["']?\s*\)|["']([^"']+)["'])/gi;
+                    let im;
+                    const extraChunks = [];
+                    while ((im = importRe.exec(cssText)) !== null) {
+                        const rawUrl = (im[1] || im[2] || '').trim();
+                        if (!rawUrl || rawUrl.startsWith('data:')) continue;
+                        if (!importUrlCache.has(rawUrl)) {
+                            const fetched = await fetchCssWithTimeout(rawUrl, 2800);
+                            importUrlCache.set(rawUrl, fetched);
+                            if (fetched) remoteHits++;
+                        }
+                        const chunk = importUrlCache.get(rawUrl);
+                        if (chunk) extraChunks.push(chunk);
+                    }
+                    if (extraChunks.length) {
+                        cssText = extraChunks.join('\n') + '\n' + cssText;
+                    }
+                }
+                const parsed = cssText ? parsePaletteFromCssText(cssText) : null;
+                if (parsed) {
+                    await saveCachedPalette(theme.name, { ...parsed, source: 'scan', capturedAt: Date.now() });
+                    updated++;
+                }
+            }
+            if ((i + 1) % 25 === 0 || i === total - 1) {
+                if (statusEl) statusEl.textContent = `正在扫描 ${i + 1} / ${total}（已提取 ${updated} 套）...`;
+                await new Promise(r => setTimeout(r, 0));
+            }
+        }
+        if (statusEl) {
+            statusEl.textContent = `扫描完成：共扫描 ${total} 套，成功缓存 ${updated} 套色卡${remoteHits > 0 ? `（含 ${remoteHits} 个外部样式表）` : ''}。`;
+        }
+        syncSettingsControls();
+        renderGrid(false);
+        notify(`色卡扫描完成，已更新 ${updated} 套美化预览`, 'success');
+    } catch (err) {
+        if (statusEl) statusEl.textContent = `扫描中断：${err.message}`;
+        notify(`扫描失败：${err.message}`, 'error');
+    } finally {
+        paletteScanRunning = false;
+        if (btn) btn.disabled = false;
+    }
+}
+
+function buildSandboxSrcdoc(theme, pal) {
+    const cssText = typeof theme?.custom_css === 'string' ? theme.custom_css : '';
+    const safeCss = cssText.replace(/<\/style/gi, '<\\/style');
+    const rootVars = [
+        `--SmartThemeBodyColor: ${theme?.main_text_color || pal.text};`,
+        `--SmartThemeEmColor: ${theme?.italics_text_color || pal.italic};`,
+        `--SmartThemeQuoteColor: ${theme?.quote_text_color || pal.quote};`,
+        `--SmartThemeChatTintColor: ${theme?.chat_tint_color || pal.bg};`,
+        `--SmartThemeBlurTintColor: ${theme?.blur_tint_color || pal.bg};`,
+        `--SmartThemeUserMesBlurTintColor: ${theme?.user_mes_blur_tint_color || pal.userBg};`,
+        `--SmartThemeBotMesBlurTintColor: ${theme?.bot_mes_blur_tint_color || pal.botBg};`,
+    ].join('\n');
+
+    return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+:root { ${rootVars} }
+* { box-sizing: border-box; }
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "MiSans", sans-serif;
+    font-size: 13px;
+    line-height: 1.55;
+    background: ${pal.bg};
+    color: ${pal.text};
+}
+#sheld, #chat {
+    width: 100%;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--SmartThemeChatTintColor, transparent);
+}
+.mes {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--SmartThemeBotMesBlurTintColor, ${pal.botBg});
+}
+.mes[is_user="true"] {
+    background: var(--SmartThemeUserMesBlurTintColor, ${pal.userBg});
+}
+.avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(128,128,128,0.28);
+    flex-shrink: 0;
+}
+.mes_block { flex: 1; min-width: 0; }
+.ch_name { font-weight: 600; font-size: 12px; margin-bottom: 4px; opacity: 0.9; }
+.mes_text { color: var(--SmartThemeBodyColor, ${pal.text}); }
+.mes_text q { color: var(--SmartThemeQuoteColor, ${pal.quote}); quotes: "“" "”"; }
+.mes_text em { color: var(--SmartThemeEmColor, ${pal.italic}); }
+#send_form {
+    margin: 0 10px 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--SmartThemeBlurTintColor, ${pal.botBg});
+    border: 1px solid rgba(128,128,128,0.2);
+    font-size: 12px;
+    opacity: 0.85;
+}
+</style>
+<style>${safeCss}</style>
+</head>
+<body>
+<div id="sheld">
+  <div id="chat">
+    <div class="mes" is_user="false">
+      <div class="avatar"></div>
+      <div class="mes_block">
+        <div class="ch_name">角色气泡</div>
+        <div class="mes_text"><q>欢迎来到酒馆，这是当前美化的实时样式预览。</q> <em>*轻柔的微风拂过屏幕*</em> 普通正文排版与配色效果展示。</div>
+      </div>
+    </div>
+    <div class="mes" is_user="true">
+      <div class="avatar"></div>
+      <div class="mes_block">
+        <div class="ch_name">我的气泡</div>
+        <div class="mes_text"><q>不用切换美化，也能先看看整体颜色和气泡舒不舒服～</q></div>
+      </div>
+    </div>
+  </div>
+  <div id="send_form">输入消息框预览...</div>
+</div>
+</body>
+</html>`;
+}
+
+function openSandboxPreview(themeName) {
+    const theme = cachedThemes.find(t => t.name === themeName);
+    if (!theme) return;
+    closeAllSubmodals();
+    sandboxThemeName = themeName;
+    const pal = getResolvedThemePalette(theme);
+    const titleEl = $('sttm-sandbox-title');
+    if (titleEl) titleEl.textContent = `实时预览 · ${themeName}`;
+    const frame = $('sttm-sandbox-frame');
+    if (frame) frame.srcdoc = buildSandboxSrcdoc(theme, pal);
+    const swatchesEl = $('sttm-sandbox-swatches');
+    if (swatchesEl) {
+        const sourceLabel = pal.source === 'live' ? '真实渲染色' : (pal.source === 'scan' ? '扫描色卡' : (pal.source === 'css' ? 'CSS 解析' : '基础配色'));
+        swatchesEl.innerHTML = `<span class="sttm-help">色卡来源：${sourceLabel}</span>` +
+            pal.swatches.map(c => `<span class="sttm-swatch" style="background:${escapeHtml(c)}" title="${escapeHtml(c)}"></span>`).join('');
+    }
+    setHidden($('sttm-sandbox-backdrop'), false);
+}
+
+function closeSandboxPreview() {
+    sandboxThemeName = '';
+    setHidden($('sttm-sandbox-backdrop'), true);
+    const frame = $('sttm-sandbox-frame');
+    if (frame) frame.removeAttribute('srcdoc');
+}
+
+function renderAutoPreviewHtml(theme) {
+    const pal = getResolvedThemePalette(theme);
+    const swatches = pal.swatches
         .map(c => `<span class="sttm-swatch" style="background:${escapeHtml(c)}" title="${escapeHtml(c)}"></span>`)
         .join('');
 
     return `
-        <div class="sttm-auto-preview" style="background:${escapeHtml(bg)}; color:${escapeHtml(text)};">
+        <div class="sttm-auto-preview" style="background:${escapeHtml(pal.bg)}; color:${escapeHtml(pal.text)};">
             <div class="sttm-mock-bubbles">
-                <div class="sttm-mock-msg" style="background:${escapeHtml(botBg)}; color:${escapeHtml(text)};">
-                    <span style="color:${escapeHtml(quote)};">“欢迎回到酒馆”</span>
-                    <em style="color:${escapeHtml(italic)};"> *微风*</em>
+                <div class="sttm-mock-msg" style="background:${escapeHtml(pal.botBg)}; color:${escapeHtml(pal.text)};">
+                    <span style="color:${escapeHtml(pal.quote)};">“欢迎回到酒馆”</span>
+                    <em style="color:${escapeHtml(pal.italic)};"> *微风*</em>
                 </div>
-                <div class="sttm-mock-msg" style="background:${escapeHtml(userBg)}; color:${escapeHtml(text)};">
+                <div class="sttm-mock-msg" style="background:${escapeHtml(pal.userBg)}; color:${escapeHtml(pal.text)};">
                     配色与气泡预览
                 </div>
             </div>
@@ -1854,6 +2483,7 @@ async function handleGridClick(e) {
             const { ui } = getSettings();
             const coverUrl = ui.showCustomCovers ? getEffectiveCoverUrl(themeName, getThemeMeta(themeName)) : '';
             if (coverUrl) openCoverLightbox(coverUrl, themeName);
+            else if (ui.enableSandboxPreview) openSandboxPreview(themeName);
         }
         return;
     }
@@ -1968,6 +2598,7 @@ function closeAllSubmodals() {
     setHidden($('sttm-cat-backdrop'), true);
     setHidden($('sttm-edit-backdrop'), true);
     closeCoverLightbox();
+    closeSandboxPreview();
     if (activeModalResolver) resolveCustomModal(null);
     else setHidden($('sttm-dialog-backdrop'), true);
 }
@@ -2371,6 +3002,32 @@ function buildModalDom() {
                     </div>
                 </div>
 
+
+                <div class="sttm-setting-card">
+                    <div class="sttm-setting-card-title">配色预览与色卡引擎</div>
+                    <div class="sttm-help">自由组合 4 种方式，解决未应用美化时预览显示默认暗色的问题。</div>
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-parse-css-chk" />
+                        <span>自动解析 Custom CSS 真实配色（推荐）</span>
+                    </label>
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-auto-capture-chk" />
+                        <span>应用美化后自动抓取真实渲染色并缓存</span>
+                    </label>
+                    <label class="sttm-check-row">
+                        <input type="checkbox" id="sttm-sandbox-preview-chk" />
+                        <span>点击无封面卡片预览区弹出单套实时小沙盒</span>
+                    </label>
+                    <div id="sttm-palette-scan-status" class="sttm-update-status sttm-hidden" hidden></div>
+                    <div class="sttm-row" style="justify-content:space-between;">
+                        <span id="sttm-palette-cache-count" class="sttm-help">已缓存 0 套真实色卡</span>
+                        <div class="sttm-row">
+                            <button type="button" id="sttm-btn-scan-palettes" class="sttm-btn sttm-btn-sm sttm-btn-primary">一键扫描补全色卡</button>
+                            <button type="button" id="sttm-btn-clear-palettes" class="sttm-btn sttm-btn-sm">清空缓存</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="sttm-setting-card">
                     <div class="sttm-setting-card-title">批量迁移（导入 / 导出 ZIP）</div>
                     <div class="sttm-help">方便换设备或整理时成批搬家；导出 ZIP 时会自动附带作者、分类、收藏与备注记录，导回时原样还原。</div>
@@ -2473,12 +3130,26 @@ function buildModalDom() {
                     <textarea id="sttm-edit-css" class="sttm-textarea" rows="3" readonly placeholder="该主题不含 Custom CSS"></textarea>
                     <div class="sttm-row">
                         <button type="button" id="sttm-btn-copy-css" class="sttm-btn sttm-btn-sm">复制 CSS</button>
+                        <button type="button" id="sttm-btn-sandbox-from-edit" class="sttm-btn sttm-btn-sm">实时样式预览</button>
                         <button type="button" id="sttm-btn-dup-theme" class="sttm-btn sttm-btn-sm">另存为副本</button>
                     </div>
                 </div>
                 <div class="sttm-row" style="justify-content:flex-end;">
                     <button type="button" id="sttm-edit-cancel" class="sttm-btn">取消</button>
                     <button type="button" id="sttm-edit-save" class="sttm-btn sttm-btn-primary">保存</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 单套美化实时小沙盒预览 -->
+        <div id="sttm-sandbox-backdrop" class="sttm-submodal-backdrop sttm-hidden" hidden>
+            <div class="sttm-submodal sttm-sandbox-modal">
+                <h3 id="sttm-sandbox-title">实时预览</h3>
+                <iframe id="sttm-sandbox-frame" class="sttm-sandbox-frame" sandbox="allow-same-origin" title="美化实时样式预览"></iframe>
+                <div id="sttm-sandbox-swatches" class="sttm-row"></div>
+                <div class="sttm-row" style="justify-content:flex-end;">
+                    <button type="button" id="sttm-sandbox-close" class="sttm-btn">关闭</button>
+                    <button type="button" id="sttm-sandbox-apply" class="sttm-btn sttm-btn-primary">直接应用这套</button>
                 </div>
             </div>
         </div>
@@ -2520,6 +3191,7 @@ function buildModalDom() {
     setHidden($('sttm-load-more'), true);
     setHidden($('sttm-btn-top'), true);
     setHidden($('sttm-update-status'), true);
+    setHidden($('sttm-palette-scan-status'), true);
     setHidden($('sttm-btn-apply-update'), true);
     setHidden($('sttm-file-import-single'), true);
     setHidden($('sttm-file-import-multi'), true);
@@ -2781,6 +3453,48 @@ function buildModalDom() {
         saveSettings();
         syncSettingsControls();
         renderGrid(false);
+    });
+    $('sttm-parse-css-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.parseCustomCssPreview = Boolean(e.target.checked);
+        saveSettings();
+        syncSettingsControls();
+        renderGrid(false);
+    });
+    $('sttm-auto-capture-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.autoCaptureLivePalette = Boolean(e.target.checked);
+        saveSettings();
+        syncSettingsControls();
+        renderGrid(false);
+    });
+    $('sttm-sandbox-preview-chk').addEventListener('change', (e) => {
+        const s = getSettings();
+        s.ui.enableSandboxPreview = Boolean(e.target.checked);
+        saveSettings();
+        syncSettingsControls();
+    });
+    $('sttm-btn-scan-palettes').addEventListener('click', scanAllThemePalettes);
+    $('sttm-btn-clear-palettes').addEventListener('click', async () => {
+        if (!cachedPaletteMap.size) return notify('目前没有已缓存的色卡', 'info');
+        if (!await sttmConfirm({ title: '清空色卡缓存', message: `确定要清空已缓存的 ${cachedPaletteMap.size} 套色卡吗？\n不会影响美化主题本身。`, confirmText: '确认清空', danger: true })) return;
+        await clearAllCachedPalettes();
+        setHidden($('sttm-palette-scan-status'), true);
+        syncSettingsControls();
+        renderGrid(false);
+        notify('已清空色卡缓存', 'success');
+    });
+    $('sttm-sandbox-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-sandbox-backdrop') closeSandboxPreview();
+    });
+    $('sttm-sandbox-close').addEventListener('click', closeSandboxPreview);
+    $('sttm-sandbox-apply').addEventListener('click', async () => {
+        const target = sandboxThemeName;
+        closeSandboxPreview();
+        if (target) await applyThemeByName(target);
+    });
+    $('sttm-btn-sandbox-from-edit').addEventListener('click', () => {
+        if (editingThemeName) openSandboxPreview(editingThemeName);
     });
     $('sttm-btn-clear-all-covers').addEventListener('click', async () => {
         if (!localCoverCache.size) return notify('目前没有本地缓存的封面图', 'info');
@@ -3132,7 +3846,7 @@ function initExtension() {
     applyUiAppearance();
     syncSettingsControls();
 
-    loadAllLocalCovers().then(() => {
+    Promise.all([loadAllLocalCovers(), loadAllCachedPalettes()]).then(() => {
         syncSettingsControls();
         if (dialogEl?.open) renderGrid(false);
     });
