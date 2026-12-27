@@ -3486,6 +3486,10 @@ function buildModalDom() {
         e.preventDefault();
         closeManager();
     });
+    dialogEl.addEventListener('close', () => {
+        document.documentElement.classList.remove('sttm-lock-refresh');
+        document.body.classList.remove('sttm-lock-refresh');
+    });
 
     $('sttm-btn-undo').addEventListener('click', async () => {
         if (previousThemeName) await applyThemeByName(previousThemeName, true);
@@ -3914,6 +3918,8 @@ async function openManager() {
     switchTab('themes');
     updateUndoButton();
     applyUiAppearance();
+    document.documentElement.classList.add('sttm-lock-refresh');
+    document.body.classList.add('sttm-lock-refresh');
     if (!dialogEl.open) {
         if (typeof dialogEl.showModal === 'function') {
             dialogEl.showModal();
@@ -3940,6 +3946,8 @@ async function openManager() {
 
 function closeManager() {
     closeAllSubmodals();
+    document.documentElement.classList.remove('sttm-lock-refresh');
+    document.body.classList.remove('sttm-lock-refresh');
     if (dialogEl && dialogEl.open) {
         if (typeof dialogEl.close === 'function') dialogEl.close();
         else dialogEl.removeAttribute('open');

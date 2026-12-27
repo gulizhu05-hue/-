@@ -8,6 +8,13 @@
     width: 100%;
 }
 
+/* 打开管理器期间锁定浏览器下拉刷新，防止手机上翻列表时误触重载酒馆 */
+html.sttm-lock-refresh,
+body.sttm-lock-refresh {
+    overscroll-behavior: none !important;
+    overscroll-behavior-y: none !important;
+}
+
 /* 当前正在使用的美化小悬浮窗 */
 #sttm-floating-pill {
     --sttm-accent: #7a957b;
@@ -115,6 +122,8 @@ dialog#sttm-dialog[open] {
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
+    overscroll-behavior: none !important;
+    overscroll-behavior-y: none !important;
     opacity: 1 !important;
     visibility: visible !important;
     transform: none !important;
@@ -387,6 +396,8 @@ dialog#sttm-dialog::backdrop {
 #sttm-dialog .sttm-body {
     flex: 1 !important;
     overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    overscroll-behavior-y: contain !important;
     padding: 14px 14px 32px !important;
     background: var(--sttm-surface) !important;
     -webkit-overflow-scrolling: touch !important;
@@ -751,6 +762,7 @@ dialog#sttm-dialog::backdrop {
     width: min(440px, 100%) !important;
     max-height: 88% !important;
     overflow-y: auto !important;
+    overscroll-behavior: contain !important;
     background: var(--sttm-modal-bg, #ffffff) !important;
     background-color: var(--sttm-modal-bg, #ffffff) !important;
     color: var(--sttm-text) !important;
@@ -988,6 +1000,8 @@ dialog#sttm-dialog::backdrop {
 
 #sttm-dialog .sttm-settings-pane {
     overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    overscroll-behavior-y: contain !important;
     padding: 8px 16px 36px !important;
     -webkit-overflow-scrolling: touch !important;
 }
