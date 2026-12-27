@@ -292,6 +292,8 @@ const DEFAULT_SETTINGS = Object.freeze({
         customAccent: '',
         extraTopPx: 0,
         viewMode: 'grid',
+        gridCols: 2, // 2 | 3
+        recentExpanded: false,
         autoReloadAfterUpdate: true,
         closeAfterApply: true,
         showCustomCovers: true,
@@ -308,6 +310,8 @@ let renderedCount = 0;
 let activeTab = 'themes'; // 'themes' | 'settings'
 let activeCategory = 'all';
 let activeTag = '';
+let activeAuthor = '';
+let authorBarExpanded = false;
 let searchQuery = '';
 let sortMode = 'fav_first';
 let editingThemeName = null;
@@ -388,6 +392,8 @@ function getSettings() {
         if (typeof s.ui.showCustomCovers !== 'boolean') s.ui.showCustomCovers = true;
         if (typeof s.ui.showFloatingPill !== 'boolean') s.ui.showFloatingPill = true;
         if (s.ui.baseBgMode !== 'white' && s.ui.baseBgMode !== 'eyecare') s.ui.baseBgMode = 'eyecare';
+        if (s.ui.gridCols !== 3) s.ui.gridCols = 2;
+        if (typeof s.ui.recentExpanded !== 'boolean') s.ui.recentExpanded = false;
     }
     return s;
 }
@@ -1062,6 +1068,8 @@ function restoreImportedMetaBundle(bundleObj) {
                 tags: Array.isArray(raw.tags) ? raw.tags.filter(Boolean) : current.tags,
                 note: typeof raw.note === 'string' ? raw.note : current.note,
                 preview: typeof raw.preview === 'string' ? raw.preview : current.preview,
+                importedAt: Number(raw.importedAt) || current.importedAt || 0,
+                lastUsedAt: Number(raw.lastUsedAt) || current.lastUsedAt || 0,
                 updatedAt: Date.now(),
             };
             restored++;
@@ -1141,8 +1149,10 @@ function syncSettingsControls() {
     if (offsetVal) offsetVal.textContent = `${ui.extraTopPx || 0}px`;
 
     const gridBtn = $('sttm-view-grid-btn');
+    const grid3Btn = $('sttm-view-grid3-btn');
     const listBtn = $('sttm-view-list-btn');
-    if (gridBtn) gridBtn.classList.toggle('sttm-btn-active', ui.viewMode !== 'list');
+    if (gridBtn) gridBtn.classList.toggle('sttm-btn-active', ui.viewMode !== 'list' && ui.gridCols !== 3);
+    if (grid3Btn) grid3Btn.classList.toggle('sttm-btn-active', ui.viewMode !== 'list' && ui.gridCols === 3);
     if (listBtn) listBtn.classList.toggle('sttm-btn-active', ui.viewMode === 'list');
 
     const bgEyeBtn = $('sttm-bg-eyecare-btn');
@@ -1194,7 +1204,10 @@ function applyUiAppearance() {
     }
 
     const grid = $('sttm-grid');
-    if (grid) grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
+    if (grid) {
+        grid.classList.toggle('sttm-list-view', ui.viewMode === 'list');
+        grid.classList.toggle('sttm-grid-3', ui.viewMode !== 'list' && ui.gridCols === 3);
+    }
     syncSettingsControls();
     updateFloatingPill();
 }
@@ -1389,18 +1402,32 @@ function recordRecentTheme(themeName) {
     const settings = getSettings();
     const next = [themeName, ...settings.recentThemes.filter(n => n !== themeName)].slice(0, MAX_RECENT_THEMES);
     settings.recentThemes = next;
+    const curMeta = getThemeMeta(themeName);
+    settings.meta[themeName] = { ...curMeta, lastUsedAt: Date.now(), updatedAt: Date.now() };
     saveSettings();
     renderRecentBar();
 }
 
 function renderRecentBar() {
     const bar = $('sttm-recent-bar');
+    const toggleBtn = $('sttm-btn-toggle-recent');
     if (!bar) return;
     const settings = getSettings();
     const installedSet = new Set(cachedThemes.map(t => t.name));
     const validRecent = (settings.recentThemes || []).filter(n => installedSet.has(n));
     if (!validRecent.length) {
         bar.innerHTML = '';
+        setHidden(bar, true);
+        setHidden(toggleBtn, true);
+        return;
+    }
+    const expanded = Boolean(settings.ui.recentExpanded);
+    if (toggleBtn) {
+        setHidden(toggleBtn, false);
+        toggleBtn.textContent = `最近用过 (${validRecent.length}) ${expanded ? '▴' : '▾'}`;
+        toggleBtn.classList.toggle('sttm-btn-active', expanded);
+    }
+    if (!expanded) {
         setHidden(bar, true);
         return;
     }
@@ -1410,7 +1437,7 @@ function renderRecentBar() {
         <button type="button" class="sttm-chip sttm-chip-sub sttm-recent-chip ${name === activeName ? 'active' : ''}" data-recent-theme="${escapeHtml(name)}" title="${escapeHtml(name)}">
             ${escapeHtml(name)}
         </button>
-    `).join('');
+    `).join('') + `<button type="button" class="sttm-chip sttm-chip-sub" data-recent-collapse="1">收起</button>`;
 }
 
 async function saveThemeToServer(themeObj) {
@@ -1449,6 +1476,8 @@ function getThemeMeta(themeName) {
         tags: Array.isArray(raw.tags) ? raw.tags : [],
         note: typeof raw.note === 'string' ? raw.note : '',
         preview: typeof raw.preview === 'string' ? raw.preview : '',
+        importedAt: Number(raw.importedAt) || 0,
+        lastUsedAt: Number(raw.lastUsedAt) || 0,
     };
 }
 
@@ -1473,29 +1502,72 @@ function getAllTags() {
 
 function renderFilterBars() {
     const settings = getSettings();
+    const metaMap = settings.meta || {};
     const catBar = $('sttm-cat-bar');
+    const authorBar = $('sttm-author-bar');
     const tagBar = $('sttm-tag-bar');
     if (!catBar || !tagBar) return;
 
     const catCounts = new Map();
+    const authorCounts = new Map();
+    let favCount = 0;
+    let uncatCount = 0;
+    let noAuthorCount = 0;
+
     for (const t of cachedThemes) {
-        const c = getThemeMeta(t.name).category;
+        const raw = metaMap[t.name];
+        if (raw?.favorite) favCount++;
+        const c = typeof raw?.category === 'string' ? raw.category : '';
         if (c) catCounts.set(c, (catCounts.get(c) || 0) + 1);
+        else uncatCount++;
+        const a = typeof raw?.author === 'string' ? raw.author.trim() : '';
+        if (a) authorCounts.set(a, (authorCounts.get(a) || 0) + 1);
+        else noAuthorCount++;
     }
+
+    if (activeAuthor && !authorCounts.has(activeAuthor)) {
+        activeAuthor = '';
+    }
+
+    const sortedAuthors = Array.from(authorCounts.entries()).sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        return a[0].localeCompare(b[0], 'zh-CN');
+    });
 
     const cats = settings.categories || [];
     const catChips = [
         { key: 'all', label: `全部 (${cachedThemes.length})` },
-        { key: 'fav', label: '★ 收藏' },
+        { key: 'fav', label: `★ 收藏 (${favCount})` },
+        { key: 'uncategorized', label: `未分类 (${uncatCount})` },
+        { key: 'no_author', label: `无作者 (${noAuthorCount})` },
         ...cats.map(c => ({ key: `cat:${c}`, label: `${c} (${catCounts.get(c) || 0})` })),
-        { key: 'uncategorized', label: '未分类' },
     ];
+
+    const authorToggleHtml = sortedAuthors.length > 0
+        ? `<button type="button" class="sttm-chip ${activeAuthor || authorBarExpanded ? 'active' : ''}" id="sttm-btn-toggle-authors">${activeAuthor ? `作者：${escapeHtml(activeAuthor)}` : `按作者 (${sortedAuthors.length})`} ${authorBarExpanded ? '▴' : '▾'}</button>`
+        : '';
 
     catBar.innerHTML = catChips.map(c => `
         <button type="button" class="sttm-chip ${activeCategory === c.key ? 'active' : ''}" data-cat="${escapeHtml(c.key)}">
             ${escapeHtml(c.label)}
         </button>
-    `).join('') + `<button type="button" class="sttm-chip" id="sttm-btn-manage-cats">＋ 分类</button>`;
+    `).join('') + authorToggleHtml + `<button type="button" class="sttm-chip" id="sttm-btn-manage-cats">＋ 分类</button>`;
+
+    if (authorBar) {
+        if (!sortedAuthors.length || !authorBarExpanded) {
+            setHidden(authorBar, true);
+        } else {
+            setHidden(authorBar, false);
+            authorBar.innerHTML = `
+                <button type="button" class="sttm-chip sttm-chip-sub ${activeAuthor === '' ? 'active' : ''}" data-author-filter="">全部作者</button>
+                ${sortedAuthors.map(([author, count]) => `
+                    <button type="button" class="sttm-chip sttm-chip-sub ${activeAuthor === author ? 'active' : ''}" data-author-filter="${escapeHtml(author)}">
+                        ${escapeHtml(author)} (${count})
+                    </button>
+                `).join('')}
+            `;
+        }
+    }
 
     const allTags = getAllTags();
     if (allTags.length === 0) {
@@ -1516,20 +1588,23 @@ function renderFilterBars() {
 
 function getFilteredThemes() {
     const q = searchQuery.trim().toLowerCase();
-    const metaMap = getSettings().meta || {};
+    const settings = getSettings();
+    const metaMap = settings.meta || {};
     const catTarget = activeCategory.startsWith('cat:') ? activeCategory.slice(4) : '';
     const list = cachedThemes.filter(theme => {
         const raw = metaMap[theme.name];
         const fav = Boolean(raw?.favorite);
         const cat = typeof raw?.category === 'string' ? raw.category : '';
+        const author = typeof raw?.author === 'string' ? raw.author.trim() : '';
         const tags = Array.isArray(raw?.tags) ? raw.tags : [];
         if (activeCategory === 'fav' && !fav) return false;
         if (activeCategory === 'uncategorized' && cat) return false;
+        if (activeCategory === 'no_author' && author) return false;
         if (catTarget && cat !== catTarget) return false;
+        if (activeAuthor && author !== activeAuthor) return false;
         if (activeTag && !tags.includes(activeTag)) return false;
 
         if (q) {
-            const author = typeof raw?.author === 'string' ? raw.author : '';
             const note = typeof raw?.note === 'string' ? raw.note : '';
             const haystack = `${theme.name} ${author} ${cat} ${note} ${tags.join(' ')}`.toLowerCase();
             if (!haystack.includes(q)) return false;
@@ -1542,6 +1617,24 @@ function getFilteredThemes() {
             const fa = Boolean(metaMap[a.name]?.favorite);
             const fb = Boolean(metaMap[b.name]?.favorite);
             if (fa !== fb) return fa ? -1 : 1;
+            return a.name.localeCompare(b.name, 'zh-CN');
+        });
+    } else if (sortMode === 'recent_import') {
+        list.sort((a, b) => {
+            const ta = Number(metaMap[a.name]?.importedAt) || 0;
+            const tb = Number(metaMap[b.name]?.importedAt) || 0;
+            if (ta !== tb) return tb - ta;
+            return a.name.localeCompare(b.name, 'zh-CN');
+        });
+    } else if (sortMode === 'recent_used') {
+        const recentOrder = new Map((settings.recentThemes || []).map((n, i) => [n, i]));
+        list.sort((a, b) => {
+            const ta = Number(metaMap[a.name]?.lastUsedAt) || 0;
+            const tb = Number(metaMap[b.name]?.lastUsedAt) || 0;
+            if (ta !== tb) return tb - ta;
+            const ia = recentOrder.has(a.name) ? recentOrder.get(a.name) : 999999;
+            const ib = recentOrder.has(b.name) ? recentOrder.get(b.name) : 999999;
+            if (ia !== ib) return ia - ib;
             return a.name.localeCompare(b.name, 'zh-CN');
         });
     } else if (sortMode === 'name_desc') {
@@ -1742,14 +1835,12 @@ async function handleGridClick(e) {
 
     if (action === 'filter-author') {
         e.stopPropagation();
-        const authorName = actionEl.dataset.author || '';
+        const authorName = (actionEl.dataset.author || '').trim();
         if (!authorName) return;
         activeCategory = 'all';
         activeTag = '';
-        searchQuery = authorName;
-        const searchInput = $('sttm-search');
-        if (searchInput) searchInput.value = authorName;
-        setHidden($('sttm-search-clear'), false);
+        activeAuthor = authorName;
+        authorBarExpanded = true;
         renderFilterBars();
         renderGrid(true);
         notify(`已筛选作者：${authorName}`, 'info');
@@ -2053,10 +2144,12 @@ async function importJsonText(jsonText, fallbackFilename) {
     const parsed = JSON.parse(jsonText);
     const items = Array.isArray(parsed) ? parsed : [parsed];
     let count = 0;
+    const baseTs = Date.now();
     for (const item of items) {
         if (!item || typeof item !== 'object') continue;
         if (!item.name) item.name = fallbackFilename.replace(/\.json$/i, '');
         await saveThemeToServer(item);
+        updateThemeMeta(item.name, { importedAt: baseTs + count });
         count++;
     }
     return count;
@@ -2166,6 +2259,8 @@ function buildModalDom() {
                 <button type="button" id="sttm-btn-import" class="sttm-btn sttm-btn-sm sttm-btn-primary">导入 JSON / ZIP</button>
                 <input type="file" id="sttm-file-import-single" class="sttm-hidden" hidden accept=".json,application/json" />
                 <input type="file" id="sttm-file-import-multi" class="sttm-hidden" hidden accept=".json,.zip,application/json,application/zip" multiple />
+                <button type="button" id="sttm-btn-random" class="sttm-btn sttm-btn-sm" title="从当前筛选列表随机换一套">随机换一套</button>
+                <button type="button" id="sttm-btn-toggle-recent" class="sttm-btn sttm-btn-sm sttm-hidden" hidden>最近用过 ▾</button>
                 <button type="button" id="sttm-btn-batch" class="sttm-btn sttm-btn-sm">批量管理</button>
                 <button type="button" id="sttm-btn-undo" class="sttm-btn sttm-btn-sm sttm-hidden" hidden>撤回上个主题</button>
                 <button type="button" id="sttm-btn-refresh" class="sttm-btn sttm-btn-sm">刷新列表</button>
@@ -2181,11 +2276,14 @@ function buildModalDom() {
                     </div>
                     <select id="sttm-sort" class="sttm-select" title="排序">
                         <option value="fav_first">收藏优先</option>
+                        <option value="recent_import">最新导入</option>
+                        <option value="recent_used">最近使用</option>
                         <option value="name_asc">名称 A → Z</option>
                         <option value="name_desc">名称 Z → A</option>
                     </select>
                 </div>
                 <div id="sttm-cat-bar" class="sttm-filter-row"></div>
+                <div id="sttm-author-bar" class="sttm-filter-row sttm-author-bar sttm-hidden" hidden></div>
                 <div id="sttm-tag-bar" class="sttm-filter-row sttm-hidden" hidden></div>
             </div>
 
@@ -2254,6 +2352,7 @@ function buildModalDom() {
                         <label>美化展示方式</label>
                         <div class="sttm-row">
                             <button type="button" id="sttm-view-grid-btn" class="sttm-btn sttm-btn-sm">双列卡片</button>
+                            <button type="button" id="sttm-view-grid3-btn" class="sttm-btn sttm-btn-sm">三列卡片</button>
                             <button type="button" id="sttm-view-list-btn" class="sttm-btn sttm-btn-sm">紧凑列表</button>
                         </div>
                     </div>
@@ -2413,7 +2512,9 @@ function buildModalDom() {
     renderPaletteGrid();
     setHidden($('sttm-batch-bar'), true);
     setHidden($('sttm-btn-undo'), true);
+    setHidden($('sttm-author-bar'), true);
     setHidden($('sttm-tag-bar'), true);
+    setHidden($('sttm-btn-toggle-recent'), true);
     setHidden($('sttm-recent-bar'), true);
     setHidden($('sttm-search-clear'), true);
     setHidden($('sttm-load-more'), true);
@@ -2451,6 +2552,7 @@ function buildModalDom() {
         if (!cur) return notify('当前未检测到正在使用的美化', 'info');
         activeCategory = 'all';
         activeTag = '';
+        activeAuthor = '';
         searchQuery = cur;
         $('sttm-search').value = cur;
         setHidden($('sttm-search-clear'), false);
@@ -2490,9 +2592,26 @@ function buildModalDom() {
             openCategorySubmodal();
             return;
         }
+        const toggleAuthorsBtn = e.target.closest('#sttm-btn-toggle-authors');
+        if (toggleAuthorsBtn) {
+            authorBarExpanded = !authorBarExpanded;
+            renderFilterBars();
+            return;
+        }
         const catBtn = e.target.closest('[data-cat]');
         if (!catBtn) return;
         activeCategory = catBtn.dataset.cat || 'all';
+        if (activeCategory === 'no_author') activeAuthor = '';
+        renderFilterBars();
+        renderGrid(true);
+    });
+
+    $('sttm-author-bar').addEventListener('click', (e) => {
+        const authorBtn = e.target.closest('[data-author-filter]');
+        if (!authorBtn) return;
+        const target = authorBtn.dataset.authorFilter || '';
+        activeAuthor = (target && activeAuthor === target) ? '' : target;
+        if (activeAuthor && activeCategory === 'no_author') activeCategory = 'all';
         renderFilterBars();
         renderGrid(true);
     });
@@ -2505,11 +2624,36 @@ function buildModalDom() {
         renderGrid(true);
     });
 
+    $('sttm-btn-toggle-recent').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.recentExpanded = !s.ui.recentExpanded;
+        saveSettings();
+        renderRecentBar();
+    });
+
     $('sttm-recent-bar').addEventListener('click', async (e) => {
+        if (e.target.closest('[data-recent-collapse]')) {
+            const s = getSettings();
+            s.ui.recentExpanded = false;
+            saveSettings();
+            renderRecentBar();
+            return;
+        }
         const btn = e.target.closest('[data-recent-theme]');
         if (!btn) return;
         const name = btn.dataset.recentTheme;
         if (name) await applyThemeByName(name);
+    });
+
+    $('sttm-btn-random').addEventListener('click', async () => {
+        const source = currentFilteredList.length ? currentFilteredList : cachedThemes;
+        if (!source.length) return notify('暂无可切换的美化主题', 'info');
+        const current = getActiveThemeName();
+        const pool = source.length > 1 ? source.filter(t => t.name !== current) : source;
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        if (picked?.name) {
+            await applyThemeByName(picked.name);
+        }
     });
 
     $('sttm-lightbox-backdrop').addEventListener('click', closeCoverLightbox);
@@ -2614,6 +2758,14 @@ function buildModalDom() {
     $('sttm-view-grid-btn').addEventListener('click', () => {
         const s = getSettings();
         s.ui.viewMode = 'grid';
+        s.ui.gridCols = 2;
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-view-grid3-btn').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.viewMode = 'grid';
+        s.ui.gridCols = 3;
         saveSettings();
         applyUiAppearance();
     });
@@ -2703,6 +2855,7 @@ function buildModalDom() {
         if (input === null) return;
         const clean = input.trim();
         selectedThemes.forEach(name => updateThemeMeta(name, { author: clean }));
+        renderFilterBars();
         renderGrid(false);
         notify(clean ? `已为 ${selectedThemes.size} 个主题设置作者：${clean}` : `已清空 ${selectedThemes.size} 个主题的作者`, 'success');
     });
@@ -2854,7 +3007,7 @@ function buildModalDom() {
         if (!newName) return;
         try {
             await saveThemeToServer({ ...src, name: newName });
-            updateThemeMeta(newName, { ...getThemeMeta(editingThemeName) });
+            updateThemeMeta(newName, { ...getThemeMeta(editingThemeName), importedAt: Date.now() });
             const existingCover = localCoverCache.get(editingThemeName);
             if (existingCover) await saveLocalCover(newName, existingCover);
             closeEditSubmodal();

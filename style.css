@@ -1091,6 +1091,10 @@ dialog#sttm-dialog::backdrop {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 10px !important;
     }
+    #sttm-dialog .sttm-grid.sttm-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 7px !important;
+    }
     #sttm-dialog .sttm-preview {
         height: 88px !important;
     }
@@ -1330,12 +1334,101 @@ dialog#sttm-dialog::backdrop {
     white-space: nowrap !important;
 }
 
+
+/* 三列紧凑卡片网格（桌面与手机通用） */
+#sttm-dialog .sttm-grid.sttm-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card {
+    border-radius: 14px !important;
+    contain-intrinsic-size: 175px;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-preview {
+    height: 68px !important;
+    margin: 5px 5px 0 !important;
+    border-radius: 10px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-auto-preview {
+    padding: 5px 6px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-mock-msg {
+    font-size: 9px !important;
+    padding: 2px 5px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-swatch {
+    width: 9px !important;
+    height: 9px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-fav-btn {
+    top: 8px !important;
+    right: 8px !important;
+    width: 24px !important;
+    height: 24px !important;
+    min-width: 24px !important;
+    min-height: 24px !important;
+    font-size: 12px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-badge-active {
+    font-size: 9px !important;
+    padding: 1px 6px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-content {
+    padding: 6px 7px 7px !important;
+    gap: 3px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-name {
+    font-size: 11.5px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-cat-badge {
+    display: none !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-author {
+    font-size: 9.5px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-tags {
+    display: none !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-note {
+    font-size: 10px !important;
+    -webkit-line-clamp: 1 !important;
+    min-height: 13px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-actions {
+    gap: 4px !important;
+    padding-top: 4px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-actions-row {
+    gap: 4px !important;
+}
+
+#sttm-dialog .sttm-grid.sttm-grid-3 .sttm-card-actions-row .sttm-btn {
+    padding: 4px 3px !important;
+    font-size: 10.5px !important;
+}
+
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
 dialog#sttm-dialog .sttm-hidden,
 dialog#sttm-dialog [hidden],
 dialog#sttm-dialog .sttm-submodal-backdrop.sttm-hidden,
 dialog#sttm-dialog .sttm-batch-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-filter-row.sttm-hidden,
+dialog#sttm-dialog .sttm-author-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-btn.sttm-hidden,
 dialog#sttm-dialog .sttm-pane.sttm-hidden,
 dialog#sttm-dialog .sttm-search-clear.sttm-hidden,
