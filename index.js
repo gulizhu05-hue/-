@@ -9,6 +9,13 @@ const COVER_DB_NAME = 'sttm_covers_db';
 const COVER_STORE_NAME = 'covers';
 const PALETTE_STORE_NAME = 'palettes';
 const PRESET_TAGS = ['深色', '浅色', '阅读向', '复古', '二次元', '手机适配', '极简', '高对比'];
+const SORT_OPTIONS = [
+    { value: 'fav_first', label: '收藏优先' },
+    { value: 'recent_import', label: '最新导入' },
+    { value: 'recent_used', label: '最近使用' },
+    { value: 'name_asc', label: '名称 A → Z' },
+    { value: 'name_desc', label: '名称 Z → A' },
+];
 
 const THEME_PRESETS = {
     mono_light: {
@@ -287,6 +294,8 @@ const DEFAULT_SETTINGS = Object.freeze({
     categories: ['日间浅色', '夜间深色', '阅读向', '特效/状态栏'],
     meta: {},
     recentThemes: [],
+    knownThemes: [],
+    knownThemesReady: false,
     ui: {
         themeKey: 'mono_light',
         baseBgMode: 'eyecare', // 'eyecare' | 'white'
@@ -390,6 +399,8 @@ function getSettings() {
     if (!Array.isArray(s.categories)) s.categories = [...DEFAULT_SETTINGS.categories];
     if (!s.meta || typeof s.meta !== 'object') s.meta = {};
     if (!Array.isArray(s.recentThemes)) s.recentThemes = [];
+    if (!Array.isArray(s.knownThemes)) s.knownThemes = [];
+    if (typeof s.knownThemesReady !== 'boolean') s.knownThemesReady = false;
     if (!s.ui || typeof s.ui !== 'object') {
         s.ui = structuredClone(DEFAULT_SETTINGS.ui);
     } else {
@@ -425,7 +436,24 @@ function getHeaders(extra = {}) {
     return { ...base, ...extra };
 }
 
+let toastHideTimer = null;
+
+function showDialogToast(message, type = 'info') {
+    const toast = $('sttm-toast');
+    if (!toast) return false;
+    const textEl = toast.querySelector('.sttm-toast-text');
+    if (textEl) textEl.textContent = String(message ?? '');
+    toast.dataset.type = type || 'info';
+    setHidden(toast, false);
+    clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => setHidden(toast, true), 2300);
+    return true;
+}
+
 function notify(message, type = 'info') {
+    if (dialogEl?.open && showDialogToast(message, type)) {
+        return;
+    }
     if (window.toastr && typeof window.toastr[type] === 'function') {
         window.toastr[type](message, '抹茶美化管理');
     } else {
@@ -1164,8 +1192,8 @@ function restoreImportedMetaBundle(bundleObj) {
                 tags: Array.isArray(raw.tags) ? raw.tags.filter(Boolean) : current.tags,
                 note: typeof raw.note === 'string' ? raw.note : current.note,
                 preview: typeof raw.preview === 'string' ? raw.preview : current.preview,
-                importedAt: Number(raw.importedAt) || current.importedAt || 0,
-                lastUsedAt: Number(raw.lastUsedAt) || current.lastUsedAt || 0,
+                importedAt: Math.max(Number(raw.importedAt) || 0, current.importedAt || 0),
+                lastUsedAt: Math.max(Number(raw.lastUsedAt) || 0, current.lastUsedAt || 0),
                 updatedAt: Date.now(),
             };
             restored++;
@@ -1207,6 +1235,16 @@ function installExtensionUpdateAutoReload() {
                 const data = await cloned.json().catch(() => null);
                 if (!data || data.isUpToDate !== true) {
                     scheduleAutoReload();
+                }
+            }
+            if (res.ok && reqUrl.includes('/api/themes/save')) {
+                const rawBody = args[1]?.body;
+                if (typeof rawBody === 'string' && rawBody.trim().startsWith('{')) {
+                    const parsed = JSON.parse(rawBody);
+                    const savedName = typeof parsed?.name === 'string' ? parsed.name.trim() : '';
+                    if (savedName) {
+                        recordThemeImported(savedName, Date.now());
+                    }
                 }
             }
         } catch (err) {
@@ -1408,6 +1446,52 @@ function getActiveThemeName() {
     return '';
 }
 
+function recordThemeImported(themeName, ts = Date.now()) {
+    const clean = typeof themeName === 'string' ? themeName.trim() : '';
+    if (!clean) return;
+    const settings = getSettings();
+    const cur = getThemeMeta(clean);
+    settings.meta[clean] = {
+        ...cur,
+        importedAt: Math.max(Number(ts) || Date.now(), cur.importedAt || 0),
+        updatedAt: Date.now(),
+    };
+    if (!settings.knownThemes.includes(clean)) {
+        settings.knownThemes.push(clean);
+    }
+    saveSettings();
+}
+
+function syncKnownThemesAndDetectNew(themesList) {
+    if (!Array.isArray(themesList) || !themesList.length) return;
+    const settings = getSettings();
+    const installedNames = themesList.map(t => t?.name).filter(Boolean);
+    if (!settings.knownThemesReady) {
+        settings.knownThemes = Array.from(new Set(installedNames));
+        settings.knownThemesReady = true;
+        saveSettings();
+        return;
+    }
+    const knownSet = new Set(settings.knownThemes);
+    let changed = false;
+    const now = Date.now();
+    let bump = 0;
+    for (const name of installedNames) {
+        if (!knownSet.has(name)) {
+            knownSet.add(name);
+            const cur = getThemeMeta(name);
+            if (!cur.importedAt) {
+                settings.meta[name] = { ...cur, importedAt: now + bump++, updatedAt: now };
+            }
+            changed = true;
+        }
+    }
+    if (changed) {
+        settings.knownThemes = Array.from(knownSet);
+        saveSettings();
+    }
+}
+
 async function fetchInstalledThemes() {
     const themeMap = new Map();
     try {
@@ -1438,6 +1522,7 @@ async function fetchInstalledThemes() {
 
     cachedThemes = Array.from(themeMap.values());
     parsedCssPaletteCache.clear();
+    syncKnownThemesAndDetectNew(cachedThemes);
     return cachedThemes;
 }
 
@@ -1633,6 +1718,11 @@ async function deleteThemeOnServer(themeName) {
     await removeThemeFromPowerUserCache(themeName);
     await deleteLocalCover(themeName);
     await deleteCachedPalette(themeName);
+    const settings = getSettings();
+    if (Array.isArray(settings.knownThemes)) {
+        settings.knownThemes = settings.knownThemes.filter(n => n !== themeName);
+        saveSettings();
+    }
 }
 
 function getThemeMeta(themeName) {
@@ -2680,6 +2770,30 @@ function sttmPrompt({ title = '请输入', message = '', defaultValue = '', plac
     });
 }
 
+let activePickerResolver = null;
+
+function resolvePickerModal(value) {
+    setHidden($('sttm-picker-backdrop'), true);
+    const fn = activePickerResolver;
+    activePickerResolver = null;
+    if (fn) fn(value);
+}
+
+function sttmPickOption({ title = '请选择', options = [], currentValue = '' } = {}) {
+    return new Promise((resolve) => {
+        if (activePickerResolver) resolvePickerModal(null);
+        activePickerResolver = resolve;
+        $('sttm-picker-title').textContent = title;
+        const listEl = $('sttm-picker-list');
+        listEl.innerHTML = options.map(opt => `
+            <button type="button" class="sttm-btn sttm-picker-opt ${opt.value === currentValue ? 'sttm-btn-primary' : ''}" data-pick-val="${escapeHtml(opt.value)}">
+                ${escapeHtml(opt.label)}
+            </button>
+        `).join('');
+        setHidden($('sttm-picker-backdrop'), false);
+    });
+}
+
 function closeAllSubmodals() {
     editingThemeName = null;
     editingPendingCoverDataUrl = null;
@@ -2688,6 +2802,8 @@ function closeAllSubmodals() {
     setHidden($('sttm-edit-backdrop'), true);
     closeCoverLightbox();
     closeSandboxPreview();
+    if (activePickerResolver) resolvePickerModal(null);
+    else setHidden($('sttm-picker-backdrop'), true);
     if (activeModalResolver) resolveCustomModal(null);
     else setHidden($('sttm-dialog-backdrop'), true);
 }
@@ -2794,10 +2910,10 @@ function openEditSubmodal(themeName) {
 
     $('sttm-edit-title').textContent = `编辑 · ${themeName}`;
 
-    const catSelect = $('sttm-edit-category');
-    catSelect.innerHTML = `<option value="">（未分类）</option>` +
-        settings.categories.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-    catSelect.value = meta.category || '';
+    const catInput = $('sttm-edit-category');
+    const catBtn = $('sttm-edit-category-btn');
+    if (catInput) catInput.value = meta.category || '';
+    if (catBtn) catBtn.textContent = meta.category || '（未分类）';
 
     $('sttm-edit-author').value = meta.author;
     $('sttm-edit-tags').value = meta.tags.join(', ');
@@ -2868,8 +2984,9 @@ async function importJsonText(jsonText, fallbackFilename) {
     for (const item of items) {
         if (!item || typeof item !== 'object') continue;
         if (!item.name) item.name = fallbackFilename.replace(/\.json$/i, '');
+        item.name = String(item.name).trim();
         await saveThemeToServer(item);
-        updateThemeMeta(item.name, { importedAt: baseTs + count });
+        recordThemeImported(item.name, baseTs + count);
         count++;
     }
     return count;
@@ -2996,13 +3113,7 @@ function buildModalDom() {
                         <input type="text" id="sttm-search" class="sttm-input sttm-search-input" placeholder="搜索主题名、作者、分类、标签或备注..." />
                         <button type="button" id="sttm-search-clear" class="sttm-search-clear sttm-hidden" hidden title="清空搜索">✕</button>
                     </div>
-                    <select id="sttm-sort" class="sttm-select" title="排序">
-                        <option value="fav_first">收藏优先</option>
-                        <option value="recent_import">最新导入</option>
-                        <option value="recent_used">最近使用</option>
-                        <option value="name_asc">名称 A → Z</option>
-                        <option value="name_desc">名称 Z → A</option>
-                    </select>
+                    <button type="button" id="sttm-sort-btn" class="sttm-btn sttm-sort-pill" title="点击切换排序">收藏优先</button>
                 </div>
                 <div id="sttm-cat-bar" class="sttm-filter-row"></div>
                 <div id="sttm-author-bar" class="sttm-filter-row sttm-author-bar sttm-hidden" hidden></div>
@@ -3224,7 +3335,8 @@ function buildModalDom() {
                 </div>
                 <div class="sttm-field">
                     <label>所属分类</label>
-                    <select id="sttm-edit-category" class="sttm-select"></select>
+                    <input type="hidden" id="sttm-edit-category" value="" />
+                    <button type="button" id="sttm-edit-category-btn" class="sttm-btn sttm-cat-pick-btn">（未分类）</button>
                 </div>
                 <div class="sttm-field">
                     <label>标签（逗号分隔）</label>
@@ -3284,6 +3396,22 @@ function buildModalDom() {
                 </div>
             </div>
         </div>
+        <!-- 圆润纯白选项选择弹窗（替代原生下拉弹框） -->
+        <div id="sttm-picker-backdrop" class="sttm-submodal-backdrop sttm-dialog-top sttm-hidden" hidden>
+            <div class="sttm-submodal sttm-submodal-compact">
+                <h3 id="sttm-picker-title">请选择</h3>
+                <div id="sttm-picker-list" class="sttm-picker-list"></div>
+                <div class="sttm-row" style="justify-content:flex-end; margin-top:2px;">
+                    <button type="button" id="sttm-picker-cancel" class="sttm-btn">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 圆润纯白轻量提示气泡 -->
+        <div id="sttm-toast" class="sttm-toast sttm-hidden" hidden data-type="info">
+            <span class="sttm-toast-dot"></span>
+            <span class="sttm-toast-text"></span>
+        </div>
     `;
 
     document.body.appendChild(dialogEl);
@@ -3306,6 +3434,7 @@ function buildModalDom() {
     setHidden($('sttm-file-import-single'), true);
     setHidden($('sttm-file-import-multi'), true);
     setHidden($('sttm-file-img'), true);
+    setHidden($('sttm-toast'), true);
 
     const presetContainer = $('sttm-preset-tags');
     PRESET_TAGS.forEach(tag => {
@@ -3720,9 +3849,42 @@ function buildModalDom() {
         updateTopControlsVisibility();
         renderGrid(true);
     });
-    $('sttm-sort').addEventListener('change', (e) => {
-        sortMode = e.target.value;
+    $('sttm-sort-btn').addEventListener('click', async () => {
+        const picked = await sttmPickOption({
+            title: '选择排序方式',
+            options: SORT_OPTIONS,
+            currentValue: sortMode,
+        });
+        if (picked === null || picked === sortMode) return;
+        sortMode = picked;
+        const hit = SORT_OPTIONS.find(o => o.value === sortMode);
+        if (hit) $('sttm-sort-btn').textContent = hit.label;
         renderGrid(true);
+    });
+    $('sttm-edit-category-btn').addEventListener('click', async () => {
+        const settings = getSettings();
+        const curVal = $('sttm-edit-category').value || '';
+        const opts = [
+            { value: '', label: '（未分类）' },
+            ...(settings.categories || []).map(c => ({ value: c, label: c })),
+        ];
+        const picked = await sttmPickOption({
+            title: '选择所属分类',
+            options: opts,
+            currentValue: curVal,
+        });
+        if (picked === null) return;
+        $('sttm-edit-category').value = picked;
+        $('sttm-edit-category-btn').textContent = picked || '（未分类）';
+    });
+    $('sttm-picker-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'sttm-picker-backdrop') resolvePickerModal(null);
+    });
+    $('sttm-picker-cancel').addEventListener('click', () => resolvePickerModal(null));
+    $('sttm-picker-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pick-val]');
+        if (!btn) return;
+        resolvePickerModal(btn.dataset.pickVal ?? '');
     });
 
     $('sttm-batch-all').addEventListener('click', () => {
