@@ -213,8 +213,8 @@ dialog#sttm-dialog::backdrop {
     font-family: inherit !important;
     border-radius: 999px !important;
     border: 1px solid var(--sttm-border) !important;
-    background: var(--sttm-surface-2) !important;
-    color: var(--sttm-text) !important;
+    background: var(--sttm-btn-bg, var(--sttm-surface-2)) !important;
+    color: var(--sttm-btn-text, var(--sttm-text)) !important;
     cursor: pointer !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
@@ -298,6 +298,20 @@ dialog#sttm-dialog::backdrop {
     height: auto !important;
     outline: none !important;
     box-shadow: none !important;
+}
+
+#sttm-dialog .sttm-select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    text-align: center !important;
+    text-align-last: center !important;
+    -moz-text-align-last: center !important;
+    padding: 7px 14px !important;
+    cursor: pointer !important;
+}
+
+#sttm-dialog .sttm-select option {
+    text-align: center !important;
 }
 
 #sttm-dialog .sttm-textarea {
@@ -624,7 +638,8 @@ dialog#sttm-dialog::backdrop {
     flex: 1 !important;
     padding: 6px 8px !important;
     font-size: 12px !important;
-    background: var(--sttm-surface) !important;
+    background: var(--sttm-btn-bg, var(--sttm-surface)) !important;
+    color: var(--sttm-btn-text, var(--sttm-text)) !important;
 }
 
 #sttm-dialog .sttm-card-actions-row .sttm-btn.sttm-btn-primary {
@@ -882,9 +897,13 @@ dialog#sttm-dialog::backdrop {
     cursor: pointer !important;
 }
 
-/* 顶部分区切换栏（美化 / 功能） */
+/* 顶部分区切换栏（美化 / 功能 + 收起顶栏按钮） */
 #sttm-dialog .sttm-nav-bar {
-    padding: 0 16px 10px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 0 16px 9px !important;
     background: var(--sttm-surface) !important;
     flex-shrink: 0 !important;
 }
@@ -897,7 +916,21 @@ dialog#sttm-dialog::backdrop {
     border-radius: 999px !important;
     background: var(--sttm-surface-2) !important;
     border: 1px solid var(--sttm-border) !important;
-    max-width: 360px !important;
+    flex: 1 !important;
+    max-width: 240px !important;
+}
+
+#sttm-dialog .sttm-top-toggle-btn {
+    flex-shrink: 0 !important;
+    padding: 6px 12px !important;
+    font-size: 11.5px !important;
+}
+
+#sttm-dialog .sttm-top-controls {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-shrink: 0 !important;
+    background: var(--sttm-surface) !important;
 }
 
 #sttm-dialog .sttm-nav-tab {
@@ -1045,17 +1078,74 @@ dialog#sttm-dialog::backdrop {
     touch-action: manipulation !important;
 }
 
-#sttm-dialog .sttm-load-more {
-    display: block !important;
-    margin: 14px auto 8px !important;
-    padding: 8px 18px !important;
+/* 底部分页栏 */
+#sttm-dialog .sttm-pagination {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 8px !important;
+    margin: 16px auto 8px !important;
+    padding: 12px 10px 6px !important;
+    max-width: 520px !important;
+}
+
+#sttm-dialog .sttm-pager-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+}
+
+#sttm-dialog .sttm-page-nums {
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+}
+
+#sttm-dialog .sttm-page-btn {
+    font-family: inherit !important;
+    min-width: 32px !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    margin: 0 !important;
     border-radius: 999px !important;
     border: 1px solid var(--sttm-border) !important;
-    background: var(--sttm-surface-2) !important;
-    color: var(--sttm-text-muted) !important;
+    background: var(--sttm-control-bg, #ffffff) !important;
+    color: var(--sttm-text) !important;
     font-size: 12px !important;
+    font-weight: 500 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     cursor: pointer !important;
     touch-action: manipulation !important;
+}
+
+#sttm-dialog .sttm-page-btn.active {
+    background: var(--sttm-accent) !important;
+    color: var(--sttm-accent-text) !important;
+    border-color: transparent !important;
+    font-weight: 600 !important;
+}
+
+#sttm-dialog .sttm-page-ellipsis {
+    font-size: 12px !important;
+    color: var(--sttm-text-muted) !important;
+    padding: 0 2px !important;
+    user-select: none !important;
+}
+
+#sttm-dialog .sttm-page-nav:disabled {
+    opacity: 0.42 !important;
+    cursor: not-allowed !important;
+}
+
+#sttm-dialog .sttm-pager-meta {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 10px !important;
 }
 
 #sttm-dialog .sttm-fab-top {
@@ -1192,8 +1282,8 @@ dialog#sttm-dialog::backdrop {
 
 /* 功能区选项：未选中纯白底、选中实心深色/强调色，状态一目了然 */
 #sttm-dialog .sttm-setting-card .sttm-btn {
-    background: var(--sttm-control-bg, #ffffff) !important;
-    color: var(--sttm-text) !important;
+    background: var(--sttm-btn-bg, var(--sttm-control-bg, #ffffff)) !important;
+    color: var(--sttm-btn-text, var(--sttm-text)) !important;
     border: 1px solid var(--sttm-border) !important;
 }
 
@@ -1437,6 +1527,60 @@ dialog#sttm-dialog::backdrop {
     display: block !important;
 }
 
+
+/* 自定义主按钮 / 普通按钮颜色选择器 */
+#sttm-dialog .sttm-color-picker-box {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    margin-top: 4px !important;
+    padding: 10px 12px !important;
+    border-radius: 14px !important;
+    background: var(--sttm-surface) !important;
+    border: 1px solid var(--sttm-border) !important;
+}
+
+#sttm-dialog .sttm-color-picker-row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+}
+
+#sttm-dialog .sttm-color-meta {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 1px !important;
+}
+
+#sttm-dialog .sttm-color-label {
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    color: var(--sttm-text) !important;
+}
+
+#sttm-dialog .sttm-color-dot-input {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    padding: 2px !important;
+    margin: 0 !important;
+    border-radius: 50% !important;
+    border: 1.5px solid var(--sttm-border) !important;
+    background: var(--sttm-control-bg, #ffffff) !important;
+    cursor: pointer !important;
+    overflow: hidden !important;
+}
+
+#sttm-dialog .sttm-color-dot-input::-webkit-color-swatch-wrapper {
+    padding: 0 !important;
+}
+
+#sttm-dialog .sttm-color-dot-input::-webkit-color-swatch {
+    border: none !important;
+    border-radius: 50% !important;
+}
+
 /* 最高优先级隐藏规则：必须放在文件最底部，确保绝对覆盖上方所有 display:!important 规则 */
 dialog#sttm-dialog .sttm-hidden,
 dialog#sttm-dialog [hidden],
@@ -1447,7 +1591,8 @@ dialog#sttm-dialog .sttm-author-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-btn.sttm-hidden,
 dialog#sttm-dialog .sttm-pane.sttm-hidden,
 dialog#sttm-dialog .sttm-search-clear.sttm-hidden,
-dialog#sttm-dialog .sttm-load-more.sttm-hidden,
+dialog#sttm-dialog .sttm-pagination.sttm-hidden,
+dialog#sttm-dialog .sttm-top-controls.sttm-hidden,
 dialog#sttm-dialog .sttm-update-status.sttm-hidden,
 dialog#sttm-dialog .sttm-recent-bar.sttm-hidden,
 dialog#sttm-dialog .sttm-lightbox-backdrop.sttm-hidden {

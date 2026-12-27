@@ -291,6 +291,7 @@ const DEFAULT_SETTINGS = Object.freeze({
         themeKey: 'mono_light',
         baseBgMode: 'eyecare', // 'eyecare' | 'white'
         customAccent: '',
+        customBtnBg: '',
         extraTopPx: 0,
         viewMode: 'grid',
         gridCols: 2, // 2 | 3
@@ -310,12 +311,14 @@ let dialogEl = null;
 let floatingPillEl = null;
 let cachedThemes = [];
 let currentFilteredList = [];
-let renderedCount = 0;
+let currentPage = 1;
 let activeTab = 'themes'; // 'themes' | 'settings'
 let activeCategory = 'all';
 let activeTag = '';
 let activeAuthor = '';
 let authorBarExpanded = false;
+let topControlsCollapsed = false;
+let topControlsExpandScrollTop = 0;
 let searchQuery = '';
 let sortMode = 'fav_first';
 let editingThemeName = null;
@@ -403,6 +406,7 @@ function getSettings() {
         if (typeof s.ui.enableSandboxPreview !== 'boolean') s.ui.enableSandboxPreview = true;
         if (typeof s.ui.showFloatingPill !== 'boolean') s.ui.showFloatingPill = true;
         if (s.ui.baseBgMode !== 'white' && s.ui.baseBgMode !== 'eyecare') s.ui.baseBgMode = 'eyecare';
+        if (typeof s.ui.customBtnBg !== 'string') s.ui.customBtnBg = '';
         if (s.ui.gridCols !== 3) s.ui.gridCols = 2;
         if (typeof s.ui.recentExpanded !== 'boolean') s.ui.recentExpanded = false;
     }
@@ -1244,8 +1248,18 @@ function syncSettingsControls() {
     if (palCountEl) palCountEl.textContent = `已缓存 ${cachedPaletteMap.size} 套真实色卡`;
 
     const activePreset = THEME_PRESETS[ui.themeKey] || THEME_PRESETS.matcha_milk;
+    const isDark = ui.themeKey === 'mono_dark';
+    const defaultBtnHex = isDark ? '#2c2c33' : (ui.baseBgMode === 'white' ? '#f5f5f7' : '#eeece5');
+
     const colorInput = $('sttm-custom-color');
     if (colorInput) colorInput.value = ui.customAccent || activePreset.accent;
+    const colorHex = $('sttm-custom-color-hex');
+    if (colorHex) colorHex.textContent = ui.customAccent ? ui.customAccent.toUpperCase() : '跟随配色';
+
+    const btnColorInput = $('sttm-custom-btn-color');
+    if (btnColorInput) btnColorInput.value = ui.customBtnBg || defaultBtnHex;
+    const btnColorHex = $('sttm-custom-btn-hex');
+    if (btnColorHex) btnColorHex.textContent = ui.customBtnBg ? ui.customBtnBg.toUpperCase() : '默认';
 
     const offsetRange = $('sttm-offset-range');
     if (offsetRange) offsetRange.value = String(ui.extraTopPx || 0);
@@ -1298,6 +1312,13 @@ function applyUiAppearance() {
         dialogEl.style.setProperty('--sttm-border', p.border);
         dialogEl.style.setProperty('--sttm-shadow', p.shadow);
         dialogEl.style.setProperty('--sttm-extra-top', `${Number(ui.extraTopPx) || 0}px`);
+        if (ui.customBtnBg) {
+            dialogEl.style.setProperty('--sttm-btn-bg', ui.customBtnBg);
+            dialogEl.style.setProperty('--sttm-btn-text', getContrastText(ui.customBtnBg));
+        } else {
+            dialogEl.style.removeProperty('--sttm-btn-bg');
+            dialogEl.style.removeProperty('--sttm-btn-text');
+        }
     }
 
     if (floatingPillEl) {
@@ -1318,9 +1339,44 @@ function applyUiAppearance() {
 
 /* ---------- 分区切换：美化 / 功能 ---------- */
 
+function hasActiveFilters() {
+    return Boolean(
+        searchQuery.trim()
+        || activeCategory !== 'all'
+        || activeTag
+        || activeAuthor
+    );
+}
+
+function updateTopControlsVisibility() {
+    const topEl = $('sttm-top-controls');
+    const toggleBtn = $('sttm-btn-toggle-top');
+    setHidden(topEl, topControlsCollapsed);
+    if (toggleBtn) {
+        setHidden(toggleBtn, activeTab !== 'themes');
+        const filtered = hasActiveFilters();
+        if (topControlsCollapsed) {
+            toggleBtn.textContent = filtered ? '展开筛选 · 已选 ▾' : '展开筛选 ▾';
+            toggleBtn.classList.toggle('sttm-btn-active', filtered);
+        } else {
+            toggleBtn.textContent = '收起顶栏 ▴';
+            toggleBtn.classList.remove('sttm-btn-active');
+        }
+    }
+}
+
+function setTopControlsCollapsed(collapsed) {
+    topControlsCollapsed = Boolean(collapsed);
+    if (!topControlsCollapsed) {
+        topControlsExpandScrollTop = $('sttm-body')?.scrollTop || 0;
+    }
+    updateTopControlsVisibility();
+}
+
 function switchTab(tabName) {
     const nextTab = tabName === 'settings' ? 'settings' : 'themes';
     if (activeTab === nextTab && $('sttm-pane-themes') && !$('sttm-pane-themes').classList.contains('sttm-pane-inactive') === (nextTab === 'themes')) {
+        updateTopControlsVisibility();
         return;
     }
     activeTab = nextTab;
@@ -1339,6 +1395,7 @@ function switchTab(tabName) {
 
     $('sttm-tab-themes')?.classList.toggle('active', isThemes);
     $('sttm-tab-settings')?.classList.toggle('active', !isThemes);
+    updateTopControlsVisibility();
 }
 
 /* ---------- 酒馆主题读写与可靠应用 ---------- */
@@ -1696,6 +1753,7 @@ function renderFilterBars() {
             `).join('')}
         `;
     }
+    updateTopControlsVisibility();
 }
 
 function getFilteredThemes() {
@@ -2360,32 +2418,64 @@ function updateBatchBar() {
     if (info) info.textContent = `已选 ${selectedThemes.size} 个`;
 }
 
-function updateLoadMoreFooter() {
-    const footer = $('sttm-load-more');
-    if (!footer) return;
-    const remaining = currentFilteredList.length - renderedCount;
-    if (remaining > 0) {
-        setHidden(footer, false);
-        footer.textContent = `下拉自动加载更多（还有 ${remaining} 个）`;
-    } else {
-        setHidden(footer, true);
-    }
+function getTotalPages() {
+    return Math.max(1, Math.ceil(currentFilteredList.length / PAGE_SIZE));
 }
 
-function appendNextBatch() {
-    const grid = $('sttm-grid');
-    if (!grid || renderedCount >= currentFilteredList.length) {
-        updateLoadMoreFooter();
+function buildPageNumbers(cur, total) {
+    if (total <= 5) {
+        return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    const start = Math.max(2, cur - 1);
+    const end = Math.min(total - 1, cur + 1);
+    if (start > 2) pages.push('...');
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < total - 1) pages.push('...');
+    pages.push(total);
+    return pages;
+}
+
+function renderPagination() {
+    const pager = $('sttm-pagination');
+    if (!pager) return;
+    const total = getTotalPages();
+    if (currentFilteredList.length === 0 || total <= 1) {
+        pager.innerHTML = '';
+        setHidden(pager, true);
         return;
     }
-    const activeName = getActiveThemeName();
-    const slice = currentFilteredList.slice(renderedCount, renderedCount + PAGE_SIZE);
-    grid.insertAdjacentHTML('beforeend', slice.map(t => buildCardHtml(t, activeName)).join(''));
-    renderedCount += slice.length;
-    updateLoadMoreFooter();
+    setHidden(pager, false);
+    const items = buildPageNumbers(currentPage, total);
+    const pageBtns = items.map(item => {
+        if (item === '...') {
+            return `<span class="sttm-page-ellipsis">…</span>`;
+        }
+        return `<button type="button" class="sttm-page-btn ${item === currentPage ? 'active' : ''}" data-page="${item}">${item}</button>`;
+    }).join('');
+
+    pager.innerHTML = `
+        <div class="sttm-pager-row">
+            <button type="button" class="sttm-btn sttm-btn-sm sttm-page-nav" data-page="${currentPage - 1}" ${currentPage <= 1 ? 'disabled' : ''}>上一页</button>
+            <div class="sttm-page-nums">${pageBtns}</div>
+            <button type="button" class="sttm-btn sttm-btn-sm sttm-page-nav" data-page="${currentPage + 1}" ${currentPage >= total ? 'disabled' : ''}>下一页</button>
+        </div>
+        <div class="sttm-pager-meta">
+            <span class="sttm-help">第 ${currentPage} / ${total} 页 · 共 ${currentFilteredList.length} 套</span>
+            <button type="button" class="sttm-btn sttm-btn-sm" data-page-jump="1">跳页</button>
+        </div>
+    `;
 }
 
-function renderGrid(resetScroll = true) {
+function goToPage(pageNum) {
+    const total = getTotalPages();
+    const next = Math.min(total, Math.max(1, Number(pageNum) || 1));
+    if (next === currentPage) return;
+    currentPage = next;
+    renderGrid(true, false);
+}
+
+function renderGrid(resetScroll = true, resetPage = resetScroll) {
     const grid = $('sttm-grid');
     const countBadge = $('sttm-count-badge');
     const bodyEl = $('sttm-body');
@@ -2393,24 +2483,27 @@ function renderGrid(resetScroll = true) {
 
     const activeName = getActiveThemeName();
     currentFilteredList = getFilteredThemes();
-    renderedCount = 0;
+    const totalPages = getTotalPages();
+    if (resetPage) currentPage = 1;
+    else if (currentPage > totalPages) currentPage = totalPages;
 
     if (countBadge) countBadge.textContent = `${currentFilteredList.length}/${cachedThemes.length}`;
     updateBatchBar();
 
     if (currentFilteredList.length === 0) {
         grid.innerHTML = `<div class="sttm-empty">没有找到匹配的美化主题</div>`;
-        updateLoadMoreFooter();
+        renderPagination();
         return;
     }
 
-    const firstSlice = currentFilteredList.slice(0, PAGE_SIZE);
-    grid.innerHTML = firstSlice.map(t => buildCardHtml(t, activeName)).join('');
-    renderedCount = firstSlice.length;
-    updateLoadMoreFooter();
+    const startIdx = (currentPage - 1) * PAGE_SIZE;
+    const pageSlice = currentFilteredList.slice(startIdx, startIdx + PAGE_SIZE);
+    grid.innerHTML = pageSlice.map(t => buildCardHtml(t, activeName)).join('');
+    renderPagination();
 
     if (resetScroll && bodyEl) {
         bodyEl.scrollTop = 0;
+        if (!topControlsCollapsed) topControlsExpandScrollTop = 0;
         setHidden($('sttm-btn-top'), true);
     }
 }
@@ -2449,12 +2542,8 @@ async function handleGridClick(e) {
         updateThemeMeta(themeName, { favorite: nextFav });
 
         if (activeCategory === 'fav' && !nextFav) {
-            card.remove();
-            currentFilteredList = currentFilteredList.filter(t => t.name !== themeName);
-            renderedCount = Math.max(0, renderedCount - 1);
-            const countBadge = $('sttm-count-badge');
-            if (countBadge) countBadge.textContent = `${currentFilteredList.length}/${cachedThemes.length}`;
-            if (currentFilteredList.length === 0) renderGrid(false);
+            renderFilterBars();
+            renderGrid(false, false);
         } else {
             actionEl.classList.toggle('is-fav', nextFav);
             actionEl.textContent = nextFav ? '★' : '☆';
@@ -2864,17 +2953,19 @@ function buildModalDom() {
             <button type="button" id="sttm-btn-close" class="sttm-btn sttm-close-btn" title="关闭">✕</button>
         </div>
 
-        <!-- 顶部分区导航：1. 美化  2. 功能 -->
+        <!-- 顶部分区导航：1. 美化  2. 功能 + 顶栏收起/展开按钮 -->
         <div class="sttm-nav-bar">
             <div class="sttm-nav-segmented">
                 <button type="button" id="sttm-tab-themes" class="sttm-nav-tab active">美化</button>
                 <button type="button" id="sttm-tab-settings" class="sttm-nav-tab">功能</button>
             </div>
+            <button type="button" id="sttm-btn-toggle-top" class="sttm-btn sttm-btn-sm sttm-top-toggle-btn">收起顶栏 ▴</button>
         </div>
 
         <div class="sttm-pane-stack">
         <!-- 分区一：美化 -->
         <div id="sttm-pane-themes" class="sttm-pane">
+            <div id="sttm-top-controls" class="sttm-top-controls">
             <div id="sttm-current-banner" class="sttm-current-banner">
                 <div class="sttm-current-info">
                     <span class="sttm-current-dot"></span>
@@ -2917,11 +3008,12 @@ function buildModalDom() {
                 <div id="sttm-author-bar" class="sttm-filter-row sttm-author-bar sttm-hidden" hidden></div>
                 <div id="sttm-tag-bar" class="sttm-filter-row sttm-hidden" hidden></div>
             </div>
+            </div>
 
             <div id="sttm-batch-bar" class="sttm-batch-bar sttm-hidden" hidden>
                 <span id="sttm-batch-info">已选 0 个</span>
                 <div class="sttm-row">
-                    <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选</button>
+                    <button type="button" id="sttm-batch-all" class="sttm-btn sttm-btn-sm">全选本页</button>
                     <button type="button" id="sttm-batch-author" class="sttm-btn sttm-btn-sm">设作者</button>
                     <button type="button" id="sttm-batch-cat" class="sttm-btn sttm-btn-sm">移入分类</button>
                     <button type="button" id="sttm-batch-tag" class="sttm-btn sttm-btn-sm">加标签</button>
@@ -2933,7 +3025,7 @@ function buildModalDom() {
 
             <div id="sttm-body" class="sttm-body">
                 <div id="sttm-grid" class="sttm-grid"></div>
-                <button type="button" id="sttm-load-more" class="sttm-load-more sttm-hidden" hidden>加载更多</button>
+                <div id="sttm-pagination" class="sttm-pagination sttm-hidden" hidden></div>
             </div>
 
             <button type="button" id="sttm-btn-top" class="sttm-btn sttm-fab-top sttm-hidden" hidden title="回到顶部">↑</button>
@@ -2963,9 +3055,27 @@ function buildModalDom() {
                     </div>
                     <div class="sttm-help">支持护眼白与纯白底色自由切换，搭配低饱和淡色强调色，柔和舒适。</div>
                     <div id="sttm-palette-grid" class="sttm-palette-grid"></div>
-                    <div class="sttm-row" style="margin-top:4px;">
-                        <input type="color" id="sttm-custom-color" style="width:34px; height:34px; border:none; border-radius:50%; background:none; cursor:pointer;" />
-                        <span class="sttm-help">点色块自定义强调色</span>
+                    <div class="sttm-color-picker-box">
+                        <div class="sttm-color-picker-row">
+                            <div class="sttm-row">
+                                <input type="color" id="sttm-custom-color" class="sttm-color-dot-input" />
+                                <div class="sttm-color-meta">
+                                    <span class="sttm-color-label">自定义主按钮 / 强调色</span>
+                                    <span id="sttm-custom-color-hex" class="sttm-help">跟随配色</span>
+                                </div>
+                            </div>
+                            <button type="button" id="sttm-btn-reset-accent" class="sttm-btn sttm-btn-sm">恢复默认</button>
+                        </div>
+                        <div class="sttm-color-picker-row">
+                            <div class="sttm-row">
+                                <input type="color" id="sttm-custom-btn-color" class="sttm-color-dot-input" />
+                                <div class="sttm-color-meta">
+                                    <span class="sttm-color-label">自定义普通按钮颜色</span>
+                                    <span id="sttm-custom-btn-hex" class="sttm-help">默认</span>
+                                </div>
+                            </div>
+                            <button type="button" id="sttm-btn-reset-btn-color" class="sttm-btn sttm-btn-sm">恢复默认</button>
+                        </div>
                     </div>
                 </div>
 
@@ -3188,7 +3298,7 @@ function buildModalDom() {
     setHidden($('sttm-btn-toggle-recent'), true);
     setHidden($('sttm-recent-bar'), true);
     setHidden($('sttm-search-clear'), true);
-    setHidden($('sttm-load-more'), true);
+    setHidden($('sttm-pagination'), true);
     setHidden($('sttm-btn-top'), true);
     setHidden($('sttm-update-status'), true);
     setHidden($('sttm-palette-scan-status'), true);
@@ -3214,9 +3324,12 @@ function buildModalDom() {
         presetContainer.appendChild(chip);
     });
 
-    // 分区切换
+    // 分区切换 + 顶栏收起/展开
     $('sttm-tab-themes').addEventListener('click', () => switchTab('themes'));
     $('sttm-tab-settings').addEventListener('click', () => switchTab('settings'));
+    $('sttm-btn-toggle-top').addEventListener('click', () => {
+        setTopControlsCollapsed(!topControlsCollapsed);
+    });
 
     // 当前使用美化栏：快速定位 / 直接编辑
     $('sttm-btn-locate-current').addEventListener('click', () => {
@@ -3241,15 +3354,42 @@ function buildModalDom() {
     $('sttm-btn-check-update').addEventListener('click', checkSelfExtensionUpdate);
     $('sttm-btn-apply-update').addEventListener('click', applySelfExtensionUpdate);
 
-    // 触底自动分批加载 + 回到顶部按钮显示控制
+    // 回到顶部按钮 + 下滑浏览时自动收起顶栏（点击按钮再展开，继续下滑超 110px 才再次收起）
     $('sttm-body').addEventListener('scroll', (e) => {
         const el = e.currentTarget;
-        setHidden($('sttm-btn-top'), el.scrollTop < 360);
-        if (renderedCount < currentFilteredList.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 280) {
-            appendNextBatch();
+        const st = el.scrollTop;
+        setHidden($('sttm-btn-top'), st < 360);
+        if (
+            !topControlsCollapsed
+            && !batchMode
+            && st > 140
+            && (st - topControlsExpandScrollTop > 110)
+            && document.activeElement !== $('sttm-search')
+        ) {
+            setTopControlsCollapsed(true);
         }
     }, { passive: true });
-    $('sttm-load-more').addEventListener('click', appendNextBatch);
+    $('sttm-pagination').addEventListener('click', async (e) => {
+        if (e.target.closest('[data-page-jump]')) {
+            const total = getTotalPages();
+            const raw = await sttmPrompt({
+                title: '跳转到指定页',
+                message: `请输入要跳转的页码（1 ~ ${total}）：`,
+                defaultValue: String(currentPage),
+                placeholder: `1 - ${total}`,
+            });
+            if (raw === null) return;
+            const num = parseInt(raw.trim(), 10);
+            if (!Number.isFinite(num) || num < 1 || num > total) {
+                return notify(`请输入 1 到 ${total} 之间的页码`, 'warning');
+            }
+            goToPage(num);
+            return;
+        }
+        const btn = e.target.closest('[data-page]');
+        if (!btn || btn.disabled) return;
+        goToPage(Number(btn.dataset.page));
+    });
     $('sttm-btn-top').addEventListener('click', () => {
         $('sttm-body')?.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -3371,8 +3511,12 @@ function buildModalDom() {
 
     $('sttm-btn-batch').addEventListener('click', () => {
         batchMode = !batchMode;
-        if (!batchMode) selectedThemes.clear();
-        renderGrid(false);
+        if (batchMode) {
+            setTopControlsCollapsed(true);
+        } else {
+            selectedThemes.clear();
+        }
+        renderGrid(false, false);
     });
     $('sttm-btn-refresh').addEventListener('click', async () => {
         await refreshAll(true);
@@ -3515,6 +3659,25 @@ function buildModalDom() {
         applyUiAppearance();
         renderPaletteGrid();
     });
+    $('sttm-btn-reset-accent').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.customAccent = '';
+        saveSettings();
+        applyUiAppearance();
+        renderPaletteGrid();
+    });
+    $('sttm-custom-btn-color').addEventListener('input', (e) => {
+        const s = getSettings();
+        s.ui.customBtnBg = e.target.value;
+        saveSettings();
+        applyUiAppearance();
+    });
+    $('sttm-btn-reset-btn-color').addEventListener('click', () => {
+        const s = getSettings();
+        s.ui.customBtnBg = '';
+        saveSettings();
+        applyUiAppearance();
+    });
     $('sttm-offset-range').addEventListener('input', (e) => {
         const val = Number(e.target.value) || 0;
         const s = getSettings();
@@ -3542,6 +3705,7 @@ function buildModalDom() {
     $('sttm-search').addEventListener('input', (e) => {
         searchQuery = e.target.value || '';
         setHidden($('sttm-search-clear'), !searchQuery);
+        updateTopControlsVisibility();
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => renderGrid(true), 120);
     });
@@ -3549,6 +3713,7 @@ function buildModalDom() {
         searchQuery = '';
         $('sttm-search').value = '';
         setHidden($('sttm-search-clear'), true);
+        updateTopControlsVisibility();
         renderGrid(true);
     });
     $('sttm-sort').addEventListener('change', (e) => {
@@ -3557,11 +3722,12 @@ function buildModalDom() {
     });
 
     $('sttm-batch-all').addEventListener('click', () => {
-        const list = currentFilteredList;
-        const allSelected = list.length > 0 && list.every(t => selectedThemes.has(t.name));
-        if (allSelected) list.forEach(t => selectedThemes.delete(t.name));
-        else list.forEach(t => selectedThemes.add(t.name));
-        renderGrid(false);
+        const startIdx = (currentPage - 1) * PAGE_SIZE;
+        const pageItems = currentFilteredList.slice(startIdx, startIdx + PAGE_SIZE);
+        const allSelected = pageItems.length > 0 && pageItems.every(t => selectedThemes.has(t.name));
+        if (allSelected) pageItems.forEach(t => selectedThemes.delete(t.name));
+        else pageItems.forEach(t => selectedThemes.add(t.name));
+        renderGrid(false, false);
     });
     $('sttm-batch-author').addEventListener('click', async () => {
         if (!selectedThemes.size) return notify('请先勾选至少一个主题', 'warning');
@@ -3744,6 +3910,7 @@ async function refreshAll(resetScroll = true) {
 async function openManager() {
     buildModalDom();
     closeAllSubmodals();
+    setTopControlsCollapsed(false);
     switchTab('themes');
     updateUndoButton();
     applyUiAppearance();
