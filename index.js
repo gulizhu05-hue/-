@@ -338,6 +338,7 @@ let searchTimer = null;
 let reloadScheduled = false;
 let powerUserModulePromise = null;
 let coverDbPromise = null;
+let storageReadyPromise = null;
 let detectedExtMeta = null;
 const selectedThemes = new Set();
 const localCoverCache = new Map();
@@ -835,6 +836,16 @@ async function clearAllCachedPalettes() {
             resolve();
         }
     });
+}
+
+function ensureLocalStorageLoaded() {
+    if (!storageReadyPromise) {
+        storageReadyPromise = Promise.all([
+            loadAllLocalCovers(),
+            loadAllCachedPalettes(),
+        ]).catch(() => {});
+    }
+    return storageReadyPromise;
 }
 
 async function loadAllLocalCovers() {
@@ -1492,26 +1503,56 @@ function syncKnownThemesAndDetectNew(themesList) {
     }
 }
 
+function mergeRicherTheme(themeMap, candidate) {
+    if (!candidate || !candidate.name) return;
+    const prev = themeMap.get(candidate.name);
+    if (!prev || Object.keys(candidate).length >= Object.keys(prev).length) {
+        themeMap.set(candidate.name, candidate);
+    }
+}
+
 async function fetchInstalledThemes() {
     const themeMap = new Map();
-    try {
-        const res = await fetch('/api/settings/get', {
-            method: 'POST',
-            headers: getHeaders(),
-            body: JSON.stringify({}),
-        });
-        if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data?.themes)) {
-                for (const t of data.themes) {
-                    if (t && t.name) themeMap.set(t.name, t);
-                }
-            }
+
+    // 1. 保留此前已拿到的完整对象，避免网络抖动时退化成空壳
+    for (const prev of cachedThemes) {
+        if (prev && prev.name && Object.keys(prev).length > 1) {
+            themeMap.set(prev.name, prev);
         }
-    } catch (err) {
-        console.warn('[ThemeManager] 读取 /api/settings/get 失败：', err);
     }
 
+    // 2. 优先秒读酒馆内存里的 power-user.js themes（包含完整配色与 custom_css）
+    try {
+        const pu = await getPowerUserModule();
+        if (pu && Array.isArray(pu.themes)) {
+            for (const t of pu.themes) mergeRicherTheme(themeMap, t);
+        }
+    } catch (err) {
+        console.warn('[ThemeManager] 读取 power-user.js 内存主题失败：', err);
+    }
+
+    // 3. 再请求 /api/settings/get 合并最新完整数据（失败自动重试一次）
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const res = await fetch('/api/settings/get', {
+                method: 'POST',
+                headers: getHeaders(),
+                body: JSON.stringify({}),
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data?.themes)) {
+                    for (const t of data.themes) mergeRicherTheme(themeMap, t);
+                    break;
+                }
+            }
+        } catch (err) {
+            if (attempt === 1) console.warn('[ThemeManager] 读取 /api/settings/get 失败：', err);
+        }
+        if (attempt === 0) await new Promise(r => setTimeout(r, 300));
+    }
+
+    // 4. 最后用原生下拉框兜底补齐可能遗漏的名称
     const selectEl = document.getElementById('themes');
     if (selectEl) {
         for (const opt of Array.from(selectEl.options)) {
@@ -2237,7 +2278,10 @@ async function fetchCssWithTimeout(url, timeoutMs = 3000) {
 
 async function scanAllThemePalettes() {
     if (paletteScanRunning) return;
-    if (!cachedThemes.length) await fetchInstalledThemes();
+    await ensureLocalStorageLoaded();
+    if (!cachedThemes.length || cachedThemes.some(t => Object.keys(t).length <= 1)) {
+        await fetchInstalledThemes();
+    }
     if (!cachedThemes.length) return notify('暂无可扫描的美化主题', 'info');
 
     paletteScanRunning = true;
@@ -4089,7 +4133,9 @@ async function openManager() {
             dialogEl.setAttribute('open', '');
         }
     }
-    if (cachedThemes.length > 0) {
+    await ensureLocalStorageLoaded();
+    const hasFullThemes = cachedThemes.length > 0 && cachedThemes.some(t => Object.keys(t).length > 1);
+    if (hasFullThemes) {
         renderRecentBar();
         renderFilterBars();
         renderGrid(false);
@@ -4183,7 +4229,7 @@ function initExtension() {
     applyUiAppearance();
     syncSettingsControls();
 
-    Promise.all([loadAllLocalCovers(), loadAllCachedPalettes()]).then(() => {
+    ensureLocalStorageLoaded().then(() => {
         syncSettingsControls();
         if (dialogEl?.open) renderGrid(false);
     });
